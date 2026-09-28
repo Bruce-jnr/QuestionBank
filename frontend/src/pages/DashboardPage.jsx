@@ -12,6 +12,8 @@ import {
   deleteStudent,
   getAdminPosts,
   getAdminCategories,
+  getQuestions,
+  getStudyDomains,
   getStudents,
   resetStudentPassword,
   updateStudent,
@@ -24,10 +26,18 @@ export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [activePanel, setActivePanel] = useState('posts');
+  const [activePanel, setActivePanel] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [students, setStudents] = useState([]);
+  const [analytics, setAnalytics] = useState({
+    questions: 0,
+    publishedQuestions: 0,
+    premiumQuestions: 0,
+    blogCategories: 0,
+    studyTopics: 0,
+    studyDomains: 0,
+  });
   const [creatingStudent, setCreatingStudent] = useState(false);
   const [studentForm, setStudentForm] = useState({
     name: '',
@@ -56,10 +66,24 @@ export default function DashboardPage() {
 
   useEffect(() => {
     verifySession()
-      .then(() => Promise.all([getAdminPosts(), getStudents()]))
-      .then(([postData, studentData]) => {
+      .then(() => Promise.all([
+        getAdminPosts(), getStudents(),
+        getQuestions('page=1&limit=1'),
+        getQuestions('page=1&limit=1&status=PUBLISHED'),
+        getQuestions('page=1&limit=1&accessTier=PREMIUM'),
+        getAdminCategories('BLOG'), getAdminCategories('STUDY'), getStudyDomains(),
+      ]))
+      .then(([postData, studentData, questionData, publishedData, premiumData, blogData, topicData, domainData]) => {
         setPosts(postData.posts || []);
         setStudents(studentData.students || []);
+        setAnalytics({
+          questions: questionData.pagination?.total || 0,
+          publishedQuestions: publishedData.pagination?.total || 0,
+          premiumQuestions: premiumData.pagination?.total || 0,
+          blogCategories: blogData.categories?.length || 0,
+          studyTopics: topicData.categories?.length || 0,
+          studyDomains: domainData.domains?.length || 0,
+        });
       })
       .catch((requestError) => {
         setError(requestError.message);
@@ -136,7 +160,7 @@ export default function DashboardPage() {
             </span>
           </a>
           <nav className="dashboard-nav">
-            <button onClick={() => selectPanel('posts')} type="button">Dashboard</button>
+            <button className={activePanel === 'overview' ? 'active' : ''} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
             <button
               className={activePanel === 'posts' ? 'active' : ''}
               onClick={() => selectPanel('posts')}
@@ -192,7 +216,9 @@ export default function DashboardPage() {
           <strong>Admin Panel</strong>
         </div>
         <div className="dashboard-content-inner">
-          {activePanel === 'posts' ? (
+          {activePanel === 'overview' ? (
+            <AnalyticsPanel analytics={analytics} posts={posts} selectPanel={selectPanel} students={students} />
+          ) : activePanel === 'posts' ? (
             <PostsPanel
               error={error}
               filteredPosts={filteredPosts}
@@ -223,6 +249,56 @@ export default function DashboardPage() {
         </div>
       </main>
     </div>
+  );
+}
+
+function AnalyticsPanel({ analytics, posts, selectPanel, students }) {
+  const publishedPosts = posts.filter((post) => post.status === 'published').length;
+  const activeStudents = students.filter((student) => student.status === 'ACTIVE').length;
+  const premiumStudents = students.filter((student) => student.accessTier === 'PREMIUM').length;
+  const recentItems = [
+    ...posts.map((post) => ({ id: `post-${post.id}`, label: post.title, meta: post.status === 'published' ? 'Post published' : 'Post saved as draft', date: post.published_at || post.created_at, panel: 'posts' })),
+    ...students.map((student) => ({ id: `student-${student.id}`, label: student.name, meta: `${student.accessTier === 'PREMIUM' ? 'Premium' : 'Free'} student joined`, date: student.created_at, panel: 'users' })),
+  ].filter((item) => item.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
+
+  const cards = [
+    { label: 'Total students', value: students.length, detail: `${activeStudents} active`, panel: 'users', tone: 'blurple' },
+    { label: 'Question bank', value: analytics.questions, detail: `${analytics.publishedQuestions} published`, panel: 'questions', tone: 'mint' },
+    { label: 'Premium access', value: premiumStudents, detail: `${analytics.premiumQuestions} premium questions`, panel: 'users', tone: 'pink' },
+    { label: 'Blog posts', value: posts.length, detail: `${publishedPosts} published`, panel: 'posts', tone: 'yellow' },
+  ];
+
+  return (
+    <section className="analytics-overview">
+      <div className="dashboard-heading analytics-heading">
+        <div><span>Overview</span><h1>Dashboard analytics</h1><p>Monitor content, learners, and premium access from one place.</p></div>
+        <button onClick={() => selectPanel('questions')} type="button">Add questions</button>
+      </div>
+      <div className="analytics-stat-grid">
+        {cards.map((card) => (
+          <button className={`analytics-stat-card ${card.tone}`} key={card.label} onClick={() => selectPanel(card.panel)} type="button">
+            <span>{card.label}</span><strong>{card.value.toLocaleString()}</strong><small>{card.detail}</small>
+          </button>
+        ))}
+      </div>
+      <div className="analytics-detail-grid">
+        <article className="dashboard-panel analytics-activity">
+          <header><span>Latest updates</span><h2>Recent activity</h2></header>
+          {recentItems.length ? <div className="analytics-activity-list">
+            {recentItems.map((item) => <button key={item.id} onClick={() => selectPanel(item.panel)} type="button">
+              <i aria-hidden="true" /><span><strong>{item.label}</strong><small>{item.meta}</small></span><time dateTime={item.date}>{formatDate(item.date)}</time>
+            </button>)}
+          </div> : <p className="empty-state">Activity will appear as content and students are added.</p>}
+        </article>
+        <aside className="dashboard-panel analytics-content-health">
+          <header><span>Content library</span><h2>Coverage</h2></header>
+          <div><span>Study domains</span><strong>{analytics.studyDomains}</strong></div>
+          <div><span>Study topics</span><strong>{analytics.studyTopics}</strong></div>
+          <div><span>Blog categories</span><strong>{analytics.blogCategories}</strong></div>
+          <button onClick={() => selectPanel('study-topics')} type="button">Manage curriculum</button>
+        </aside>
+      </div>
+    </section>
   );
 }
 
