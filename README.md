@@ -19,7 +19,7 @@ backend/prisma/schema.prisma
                            PostgreSQL data model
 backend/database/          Prisma runner and seed script
 backend/public/uploads/    Administrator-uploaded images
-ZOOM_VIDEO_IMPLEMENTATION.md  Project-specific Zoom video implementation guide
+zoom_s3_pipeline_setup.md  Planned video-processing pipeline
 ```
 
 ## Main features
@@ -230,4 +230,4 @@ Uploaded files in `backend/public/uploads/` are application data. Preserve and b
 
 ## Video pipeline
 
-The student video area is present, but ingestion and processing are not connected yet. See `ZOOM_VIDEO_IMPLEMENTATION.md` for the project-specific Zoom/S3 implementation plan.
+The student video area is present, but ingestion and processing are not connected yet. See `zoom_s3_pipeline_setup.md` for the planned Zoom/S3 implementation.
