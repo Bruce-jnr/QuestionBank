@@ -50,7 +50,6 @@ export default function HomePage() {
           alt="Nursing students preparing for the NCLEX"
         />
         <ScrollReveal className="hero-content" delay={100}>
-          <span className="hero-kicker">Your NCLEX preparation partner</span>
           <h1>Pass the NCLEX With Confidence.</h1>
           <p>
             Your trusted resource for study guides, practice questions, and
@@ -58,8 +57,7 @@ export default function HomePage() {
           </p>
           <div className="hero-actions">
             <a className="hero-primary-cta" href="/question-bank">
-              <span>Start Practicing</span>
-              <small>Open the Question Bank</small>
+              Start Practicing
             </a>
             <a className="hero-secondary-cta" href="/diagnostic">
               Take Free Assessment
@@ -67,8 +65,10 @@ export default function HomePage() {
           </div>
           <form className="hero-search" onSubmit={submitSearch}>
             <input
+              aria-label="Search NCLEX tips"
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search NCLEX Tips..."
+              type="search"
               value={search}
             />
             <button type="submit">Search</button>

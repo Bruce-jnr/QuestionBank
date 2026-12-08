@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import LogoMark from './LogoMark';
 import Navbar from './Navbar';
+import useOffcanvas from '../utils/useOffcanvas';
 
 export default function Header() {
   const [open, setOpen] = useState(false);
@@ -11,18 +12,7 @@ export default function Header() {
     localStorage.removeItem('theme');
   }, []);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setOpen(false);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.classList.add('offcanvas-open');
-    return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-      document.body.classList.remove('offcanvas-open');
-    };
-  }, [open]);
+  useOffcanvas({ open, setOpen, panelId: 'primary-navigation', triggerId: 'public-menu-toggle', breakpoint: '(max-width: 700px)' });
 
   return (
     <header className={`site-header ${open ? 'menu-open' : ''}`}>
@@ -36,7 +26,7 @@ export default function Header() {
           aria-label="Close navigation menu"
           className={`public-nav-backdrop ${open ? 'is-visible' : ''}`}
           onClick={() => setOpen(false)}
-          tabIndex={open ? 0 : -1}
+          tabIndex={-1}
           type="button"
         />
         <div className="header-actions">
@@ -47,12 +37,14 @@ export default function Header() {
                 : 'question-bank-nav-cta'
             }
             href="/question-bank"
+            aria-current={currentPath === '/question-bank' ? 'page' : undefined}
           >
             Question Bank
           </a>
           <button
             aria-controls="primary-navigation"
             className="menu-button"
+            id="public-menu-toggle"
             onClick={() => setOpen(!open)}
             type="button"
             aria-label={open ? 'Close navigation menu' : 'Open navigation menu'}

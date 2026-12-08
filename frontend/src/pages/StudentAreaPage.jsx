@@ -13,6 +13,7 @@ import {
   verifyStudentSession,
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
+import useOffcanvas from '../utils/useOffcanvas';
 
 const questionTypes = [
   ['', 'All question types'],
@@ -128,18 +129,10 @@ export default function StudentAreaPage() {
       });
   }, []);
 
-  useEffect(() => {
-    if (!sidebarOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setSidebarOpen(false);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.classList.add('offcanvas-open');
-    return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-      document.body.classList.remove('offcanvas-open');
-    };
-  }, [sidebarOpen]);
+  useOffcanvas({
+    open: sidebarOpen, setOpen: setSidebarOpen, panelId: 'student-sidebar',
+    triggerId: 'student-menu-toggle', breakpoint: '(max-width: 900px)',
+  });
 
   async function startSession() {
     setError('');
@@ -201,7 +194,7 @@ export default function StudentAreaPage() {
       ? availability?.questionTypes?.[questionType]
       : availability?.mixed;
   const availableCount = selectedAvailability?.available || 0;
-  const countOptions = [...new Set([5, 10, 25, 50, 85, availableCount])]
+  const countOptions = [...new Set([5, 10, 25, 50, 85, Math.min(availableCount, 85)])]
     .filter((count) => count > 0 && count <= availableCount)
     .sort((a, b) => a - b);
   const effectiveQuestionCount = countOptions.includes(Number(questionCount))
@@ -211,11 +204,9 @@ export default function StudentAreaPage() {
   const weakestCategory = [...(performance.categories || [])].sort(
     (a, b) => a.accuracy - b.accuracy,
   )[0];
-  const today = new Intl.DateTimeFormat('en', {
-    weekday: 'long',
-    month: 'long',
-    day: 'numeric',
-  }).format(new Date());
+  const selectedTopic = studyTopics.some((category) => category.name === topic)
+    ? topic
+    : 'Mixed Topics';
 
   return (
     <div className="student-area">
@@ -226,6 +217,7 @@ export default function StudentAreaPage() {
         <div>
           <button
             className="offcanvas-close"
+            data-drawer-close
             onClick={() => setSidebarOpen(false)}
             type="button"
             aria-label="Close student menu"
@@ -239,7 +231,7 @@ export default function StudentAreaPage() {
               <small>Student Area</small>
             </span>
           </a>
-          <nav>
+          <nav aria-label="Student navigation">
             <a
               className={!showingStudyGuides ? 'active' : ''}
               href="/student-area#study"
@@ -287,7 +279,7 @@ export default function StudentAreaPage() {
         aria-label="Close student menu"
         className={`offcanvas-backdrop ${sidebarOpen ? 'is-visible' : ''}`}
         onClick={() => setSidebarOpen(false)}
-        tabIndex={sidebarOpen ? 0 : -1}
+        tabIndex={-1}
         type="button"
       />
       <main className="student-content">
@@ -295,7 +287,9 @@ export default function StudentAreaPage() {
           <button
             aria-controls="student-sidebar"
             aria-expanded={sidebarOpen}
+            aria-label="Open student menu"
             className="offcanvas-toggle"
+            id="student-menu-toggle"
             onClick={() => setSidebarOpen(true)}
             type="button"
           >
@@ -304,32 +298,21 @@ export default function StudentAreaPage() {
               <i />
               <i />
             </span>
-            Menu
           </button>
           <strong>Student Area</strong>
         </div>
         <div className="student-topbar">
           <div className="student-welcome-copy">
-            <span className="student-today">{today}</span>
-            <span className="student-welcome-label">
-              Welcome back
-              {student?.name ? `, ${student.name.split(' ')[0]}` : ''}
-            </span>
-            <h1>Let&apos;s make today&apos;s study count.</h1>
-            <p>{performance.questionsAnswered
-              ? `You have answered ${performance.questionsAnswered} questions so far. Keep the momentum going.`
-              : 'Start a focused practice session and build your confidence one question at a time.'}</p>
+            <h1>{showingStudyGuides ? 'Study guides' : student?.name ? `Welcome back, ${student.name.split(' ')[0]}` : 'Student dashboard'}</h1>
+            {!showingStudyGuides && <p>Resume a session or choose what to study next.</p>}
           </div>
           <div className="student-hero-summary">
-            <div className="student-accuracy-ring" style={{ '--student-progress': `${performance.accuracy || 0}%` }}>
-              <span><strong>{performance.questionsAnswered ? `${performance.accuracy}%` : '—'}</strong><small>Accuracy</small></span>
-            </div>
             <div className="student-account-summary">
               <span className={`student-plan-badge ${student?.accessTier === 'PREMIUM' ? 'premium' : 'free'}`}>
                 {student?.accessTier === 'PREMIUM' && <ActionIcon name="diamond" size={13} />}
                 {student?.accessTier === 'PREMIUM' ? 'Premium' : 'Free'}
               </span>
-              <div className="student-avatar">{initials}</div>
+              <div aria-hidden="true" className="student-avatar">{initials}</div>
             </div>
           </div>
         </div>
@@ -369,82 +352,40 @@ export default function StudentAreaPage() {
                 <a href="/diagnostic">View assessment</a>
               </section>
             )}
-            <section className="student-stats" id="performance">
-              <article>
-                <span>Questions answered</span>
-                <strong>{performance.questionsAnswered}</strong>
-                <small>Across all study sessions</small>
-              </article>
-              <article>
-                <span>Overall accuracy</span>
-                <strong>
-                  {performance.questionsAnswered
-                    ? `${performance.accuracy}%`
-                    : '-'}
-                </strong>
-                <small>
-                  {performance.completedSessions} completed sessions
-                </small>
-              </article>
-              <article>
-                <span>Study sessions</span>
-                <strong>{performance.completedSessions}</strong>
-                <small>Keep building consistency</small>
-              </article>
-            </section>
             <section className="study-builder" id="study">
               <div className="study-builder-heading">
-                <span className="category-label">Create a session</span>
-                <h2>Choose your study mode</h2>
+                <h2>Start a study session</h2>
               </div>
-              <div
-                className="session-builder-steps"
-                aria-label="Session setup steps"
-              >
-                <span className="active">
-                  1 <b>Mode</b>
-                </span>
-                <span>
-                  2 <b>Filters</b>
-                </span>
-                <span>
-                  3 <b>Question count</b>
-                </span>
-              </div>
-              <div className="study-mode-grid">
+              <div aria-label="Study mode" className="study-mode-grid" role="group">
                 <button
+                  aria-pressed={selectedMode === 'practice'}
                   className={selectedMode === 'practice' ? 'selected' : ''}
                   onClick={() => setSelectedMode('practice')}
                   type="button"
                 >
-                  <span className="mode-icon">P</span>
                   <strong>Practice Mode</strong>
                   <p>
-                    See the answer and rationale after every question. Take your
-                    time and learn as you go.
+                    Get feedback and a rationale after each answer.
                   </p>
-                  <small>Untimed | Immediate feedback</small>
                 </button>
                 <button
+                  aria-pressed={selectedMode === 'test'}
                   className={selectedMode === 'test' ? 'selected' : ''}
                   onClick={() => setSelectedMode('test')}
                   type="button"
                 >
-                  <span className="mode-icon">T</span>
                   <strong>Test Mode</strong>
                   <p>
-                    Answer under exam conditions. Results and rationales appear
-                    after submission.
+                    Review your score and rationales after submission.
                   </p>
-                  <small>Results at the end</small>
                 </button>
               </div>
-              {error && <p className="student-error">{error}</p>}
+              {error && <p className="student-error" role="alert">{error}</p>}
               <div className="session-options">
                 <label>
                   Client need
                   <select
-                    value={topic}
+                    value={selectedTopic}
                     onChange={(event) => setTopic(event.target.value)}
                   >
                     <option value="Mixed Topics">All client needs</option>
@@ -467,6 +408,7 @@ export default function StudentAreaPage() {
                 <label>
                   Number of questions
                   <select
+                    disabled={!countOptions.length}
                     value={effectiveQuestionCount}
                     onChange={(event) => setQuestionCount(event.target.value)}
                   >
@@ -475,7 +417,7 @@ export default function StudentAreaPage() {
                         <option key={count}>{count}</option>
                       ))
                     ) : (
-                      <option value="">No questions available</option>
+                      <option value="">{availability ? 'No questions available' : 'Checking availability…'}</option>
                     )}
                   </select>
                 </label>
@@ -511,41 +453,10 @@ export default function StudentAreaPage() {
                 </small>
               </div>
             </section>
-            <section className="student-video-library" id="videos">
-              <div className="video-library-heading">
-                <div>
-                  <span className="category-label">Video library</span>
-                  <h2>Learn from recorded sessions</h2>
-                  <p>
-                    Class recordings and focused video lessons will appear here
-                    as soon as they are available.
-                  </p>
-                </div>
-                <span className="video-coming-soon">Coming soon</span>
-              </div>
-              <div className="video-library-empty">
-                <div className="video-placeholder-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24">
-                    <path d="M8 7.5v9l7-4.5-7-4.5Z" />
-                  </svg>
-                </div>
-                <div>
-                  <strong>Your video lessons will live here</strong>
-                  <p>
-                    {student?.accessTier === 'PREMIUM'
-                      ? 'Upcoming Zoom recordings will be securely processed and added to your premium library for on-demand viewing.'
-                      : 'Video lessons will be a premium benefit. Upgrade access will be available when the video library launches.'}
-                  </p>
-                  <div
-                    className="video-feature-list"
-                    aria-label="Planned video features"
-                  >
-                    <span>Recorded classes</span>
-                    <span>Organized by topic</span>
-                    <span>Secure playback</span>
-                  </div>
-                </div>
-              </div>
+            <section aria-label="Performance summary" className="student-stats" id="performance">
+              <article><span>Questions answered</span><strong>{performance.questionsAnswered}</strong></article>
+              <article><span>Overall accuracy</span><strong>{performance.questionsAnswered ? `${performance.accuracy}%` : '—'}</strong></article>
+              <article><span>Completed sessions</span><strong>{performance.completedSessions}</strong></article>
             </section>
             <section className="student-bottom-grid" id="history">
               <article>
@@ -631,6 +542,15 @@ export default function StudentAreaPage() {
                   Browse study guides
                 </a>
               </article>
+            </section>
+            <section className="student-video-library" id="videos">
+              <div className="video-library-heading">
+                <div>
+                  <h2>Video library</h2>
+                  <p>Class recordings and video lessons are planned for Premium students.</p>
+                </div>
+                <span className="video-coming-soon">Coming soon</span>
+              </div>
             </section>
           </div>
         )}

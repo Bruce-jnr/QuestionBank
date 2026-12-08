@@ -30,80 +30,73 @@ export default function QuestionBankPage() {
     <PublicLayout>
       <section className="question-bank-hero">
         <div className="question-bank-copy">
-          <span className="category-label">Student Question Bank</span>
-          <h1>Practice with purpose. Test with confidence.</h1>
+          <h1>NCLEX Question Bank</h1>
           <p>
             Build clinical judgment with focused NCLEX questions, detailed
-            rationales, and realistic timed exams.
+            rationales, and test sessions.
           </p>
-          <a className="assessment-text-link" href="/diagnostic">
-            New here? Take the free readiness assessment
-          </a>
-          <div className="mode-preview-grid">
-            <article>
-              <span className="mode-icon">P</span>
-              <div>
-                <h3>Practice Mode</h3>
-                <p>Learn at your pace with immediate answers and rationales.</p>
-              </div>
-            </article>
-            <article>
-              <span className="mode-icon">T</span>
-              <div>
-                <h3>Test Mode</h3>
-                <p>
-                  Simulate exam conditions and review results when you finish.
-                </p>
-              </div>
-            </article>
+          <div className="question-bank-actions">
+            <a className="primary-button" href="#guest-practice">Try free questions</a>
+            <a className="assessment-text-link" href="/diagnostic">Take the readiness assessment</a>
           </div>
+          <dl className="question-bank-modes">
+            <div><dt>Practice Mode</dt><dd>Get a rationale after each answer.</dd></div>
+            <div><dt>Test Mode</dt><dd>Review results when you finish.</dd></div>
+          </dl>
         </div>
         <div className="student-login-card" id="student-login">
-        {resettingPassword ? <PasswordResetForm accountType="student" onCancel={() => setResettingPassword(false)} /> : <form className="stacked-form" onSubmit={submit}>
-          <div>
-            <span className="category-label">Student access</span>
-            <h2>Sign in to study</h2>
-            <p>Use the account provided by your administrator.</p>
-          </div>
-          <label>
-            Email address
-            <input
-              required
-              type="email"
-              value={credentials.email}
-              onChange={(event) =>
-                setCredentials({ ...credentials, email: event.target.value })
-              }
-              placeholder="student@example.com"
-            />
-          </label>
-          <label>
-            Password
-            <input
-              required
-              type="password"
-              value={credentials.password}
-              onChange={(event) =>
-                setCredentials({ ...credentials, password: event.target.value })
-              }
-              placeholder="Enter your password"
-            />
-          </label>
-          {error && <p className="error-text">{error}</p>}
-          <button aria-busy={loading} disabled={loading} type="submit">
-            <ButtonLoader loading={loading} loadingText="Signing in...">Open Student Area</ButtonLoader>
-          </button>
-          <button className="text-button" onClick={() => setResettingPassword(true)} type="button">Forgot password?</button>
-          <p className="student-help">
-            Need access? Contact your CBRUCENCLEX administrator.
-          </p>
-        </form>}
+          {resettingPassword ? (
+            <PasswordResetForm accountType="student" onCancel={() => setResettingPassword(false)} />
+          ) : (
+            <form className="stacked-form" onSubmit={submit}>
+              <div>
+                <h2>Sign in to study</h2>
+                <p>Use the account provided by your administrator.</p>
+              </div>
+              <label>
+                Email address
+                <input
+                  required
+                  autoComplete="username"
+                  name="email"
+                  type="email"
+                  value={credentials.email}
+                  onChange={(event) => setCredentials({ ...credentials, email: event.target.value })}
+                />
+              </label>
+              <label>
+                Password
+                <input
+                  required
+                  autoComplete="current-password"
+                  name="password"
+                  type="password"
+                  value={credentials.password}
+                  onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
+                />
+              </label>
+              {error && <p className="error-text" role="alert">{error}</p>}
+              <button aria-busy={loading} disabled={loading} type="submit">
+                <ButtonLoader loading={loading} loadingText="Signing in…">Open Student Area</ButtonLoader>
+              </button>
+              <button
+                className="text-button"
+                onClick={() => {
+                  setError('');
+                  setResettingPassword(true);
+                }}
+                type="button"
+              >
+                Forgot password?
+              </button>
+              <p className="student-help">Need access? Contact your CBRUCENCLEX administrator.</p>
+            </form>
+          )}
         </div>
       </section>
       <GuestQuestionPreview />
       <section className="page-section question-features">
         <div className="centered-heading">
-          <span>Everything in one place</span>
           <h2>A focused study experience</h2>
         </div>
         <div className="three-column">
