@@ -14,11 +14,12 @@ export default function Navbar({ currentPath, onClose, open }) {
           <LogoMark />
           <span><strong>C-BRUCE NCLEX</strong><small>NCLEX preparation</small></span>
         </a>
-        <button aria-label="Close navigation menu" onClick={onClose} type="button"><ActionIcon name="close" /></button>
+        <button aria-label="Close navigation menu" data-drawer-close onClick={onClose} type="button"><ActionIcon name="close" /></button>
       </div>
       {navItems.map(([href, label]) => (
         <a
           className={currentPath === href ? 'active' : ''}
+          aria-current={currentPath === href ? 'page' : undefined}
           href={href}
           key={href}
           onClick={onClose}
@@ -27,7 +28,6 @@ export default function Navbar({ currentPath, onClose, open }) {
         </a>
       ))}
       <a className="mobile-nav-cta" href="/question-bank" onClick={onClose}>Open Question Bank</a>
-      <p className="mobile-nav-note">Focused practice, NGN questions, and clear rationales.</p>
     </nav>
   );
 }

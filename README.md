@@ -120,6 +120,8 @@ To adopt a migration-based workflow, create and commit an initial migration in d
 
 ## Question imports
 
+For a complete field reference and examples for multiple choice, multiple response, drag-and-drop, cloze, and matrix questions, see [`QUESTION_CSV_TEMPLATE_GUIDE.md`](QUESTION_CSV_TEMPLATE_GUIDE.md).
+
 The administrator Question Bank accepts `.csv` and `.json` files. Imports are limited to 500 questions per request. Duplicate external IDs or matching normalized stem/prompt combinations are skipped.
 
 CSV columns:

@@ -69,6 +69,12 @@ export default function GuestQuestionPreview() {
     .filter((item) => (!filters.clientNeed || item.clientNeed === filters.clientNeed)
       && (!filters.questionType || item.questionType === filters.questionType))
     .reduce((sum, item) => sum + item.count, 0);
+  const countOptions = [...new Set([1, 3, Math.min(5, availableCount)])]
+    .filter((count) => count > 0 && count <= availableCount)
+    .sort((first, second) => first - second);
+  const questionCount = countOptions.includes(Number(filters.questionCount))
+    ? Number(filters.questionCount)
+    : (countOptions.at(-1) || '');
   const currentQuestion = questions[index];
   const groupedOptions = currentQuestion?.options?.reduce((groups, option) => {
     const group = option.group || 'Response';
@@ -94,7 +100,7 @@ export default function GuestQuestionPreview() {
       const data = await startGuestQuestionPreview({
         clientNeed: filters.clientNeed || null,
         questionType: filters.questionType || null,
-        questionCount: Math.min(Number(filters.questionCount), availableCount, 5),
+        questionCount,
       });
       setQuestions(data.questions);
       setIndex(0);
@@ -181,11 +187,9 @@ export default function GuestQuestionPreview() {
     <section className="page-section guest-preview-section" id="guest-practice">
       <div className="guest-preview-heading">
         <div>
-          <span className="category-label">No account required</span>
           <h2>Try the question bank</h2>
-          <p>Practise with published free questions directly from the CBRUCENCLEX question bank.</p>
+          <p>Answer up to five free questions and see the rationale after each one. No account required.</p>
         </div>
-        <span className="guest-free-badge">Free guest access</span>
       </div>
 
       {phase === 'setup' ? (
@@ -206,15 +210,17 @@ export default function GuestQuestionPreview() {
           </label>
           <label>
             Questions
-            <select value={filters.questionCount} onChange={(event) => setFilters({ ...filters, questionCount: event.target.value })}>
-              {[1, 3, 5].filter((count) => count <= availableCount).map((count) => <option key={count} value={count}>{count}</option>)}
+            <select disabled={!countOptions.length} value={questionCount} onChange={(event) => setFilters({ ...filters, questionCount: event.target.value })}>
+              {countOptions.length ? countOptions.map((count) => <option key={count} value={count}>{count}</option>) : (
+                <option value="">{loading ? 'Checking availability…' : 'No questions available'}</option>
+              )}
             </select>
           </label>
           <button disabled={loading || !availableCount} type="submit">
             <ButtonLoader loading={loading} loadingText="Loading questions...">Start free practice</ButtonLoader>
           </button>
-          <small>{loading ? 'Checking free questions...' : `${availableCount} matching free question${availableCount === 1 ? '' : 's'}`}</small>
-          {error && <p className="student-error">{error}</p>}
+          <small role="status">{loading ? 'Checking free questions…' : `${availableCount} matching free question${availableCount === 1 ? '' : 's'}`}</small>
+          {error && <p className="student-error" role="alert">{error}</p>}
         </form>
       ) : (
         <div className="guest-question-card">
@@ -258,7 +264,7 @@ export default function GuestQuestionPreview() {
           ) : ![...groupedTypes, 'MATRIX_GRID'].includes(currentQuestion.questionType) && (
             <div className="guest-answer-options">
               {currentQuestion.options.map((option) => (
-                <button className={selected.includes(option.id) ? 'selected' : ''} disabled={Boolean(feedback)} key={option.id} onClick={() => choose(option.id)} type="button">
+                <button aria-pressed={selected.includes(option.id)} className={selected.includes(option.id) ? 'selected' : ''} disabled={Boolean(feedback)} key={option.id} onClick={() => choose(option.id)} type="button">
                   <span>{option.id.toUpperCase()}</span>{option.text}
                 </button>
               ))}
@@ -266,12 +272,12 @@ export default function GuestQuestionPreview() {
           )}
 
           {feedback && (
-            <div className={`answer-feedback ${feedback.isCorrect ? 'correct' : 'review'}`}>
+            <div className={`answer-feedback ${feedback.isCorrect ? 'correct' : 'review'}`} role="status">
               <strong>{feedback.isCorrect ? 'Correct' : 'Review this answer'}</strong>
               <p>{feedback.rationale}</p>
             </div>
           )}
-          {error && <p className="student-error">{error}</p>}
+          {error && <p className="student-error" role="alert">{error}</p>}
           <div className="guest-question-actions">
             <button className="secondary" onClick={restart} type="button">Exit preview</button>
             {feedback ? (

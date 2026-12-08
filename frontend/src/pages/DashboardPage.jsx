@@ -21,6 +21,7 @@ import {
   verifySession,
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
+import useOffcanvas from '../utils/useOffcanvas';
 
 export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
@@ -28,6 +29,8 @@ export default function DashboardPage() {
   const [search, setSearch] = useState('');
   const [activePanel, setActivePanel] = useState('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [overviewLoading, setOverviewLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState('');
   const [showCreateUser, setShowCreateUser] = useState(false);
   const [students, setStudents] = useState([]);
   const [analytics, setAnalytics] = useState({
@@ -86,24 +89,17 @@ export default function DashboardPage() {
         });
       })
       .catch((requestError) => {
-        setError(requestError.message);
+        setOverviewError(requestError.message);
         if (requestError.message.toLowerCase().includes('token'))
           window.location.assign('/admin');
-      });
+      })
+      .finally(() => setOverviewLoading(false));
   }, []);
 
-  useEffect(() => {
-    if (!sidebarOpen) return undefined;
-    const closeOnEscape = (event) => {
-      if (event.key === 'Escape') setSidebarOpen(false);
-    };
-    document.addEventListener('keydown', closeOnEscape);
-    document.body.classList.add('offcanvas-open');
-    return () => {
-      document.removeEventListener('keydown', closeOnEscape);
-      document.body.classList.remove('offcanvas-open');
-    };
-  }, [sidebarOpen]);
+  useOffcanvas({
+    open: sidebarOpen, setOpen: setSidebarOpen, panelId: 'admin-sidebar',
+    triggerId: 'admin-menu-toggle', breakpoint: '(max-width: 900px)',
+  });
 
   function selectPanel(panel) {
     setActivePanel(panel);
@@ -149,7 +145,7 @@ export default function DashboardPage() {
     <div className="dashboard">
       <aside className={`dashboard-sidebar ${sidebarOpen ? 'is-open' : ''}`} id="admin-sidebar">
         <div>
-          <button className="offcanvas-close" onClick={() => setSidebarOpen(false)} type="button" aria-label="Close admin menu">
+          <button className="offcanvas-close" data-drawer-close onClick={() => setSidebarOpen(false)} type="button" aria-label="Close admin menu">
             <ActionIcon name="close" />
           </button>
           <a className="dashboard-identity" href="/">
@@ -159,19 +155,21 @@ export default function DashboardPage() {
               <small>Admin Panel</small>
             </span>
           </a>
-          <nav className="dashboard-nav">
-            <button className={activePanel === 'overview' ? 'active' : ''} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
+          <nav aria-label="Admin navigation" className="dashboard-nav">
+            <button aria-current={activePanel === 'overview' ? 'page' : undefined} className={activePanel === 'overview' ? 'active' : ''} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
             <button
               className={activePanel === 'posts' ? 'active' : ''}
+              aria-current={activePanel === 'posts' ? 'page' : undefined}
               onClick={() => selectPanel('posts')}
               type="button"
             >
               Posts
             </button>
-            <button className={activePanel === 'categories' ? 'active' : ''} onClick={() => selectPanel('categories')} type="button">Categories</button>
-            <button className={activePanel === 'study-topics' ? 'active' : ''} onClick={() => selectPanel('study-topics')} type="button">Study Topics</button>
+            <button aria-current={activePanel === 'categories' ? 'page' : undefined} className={activePanel === 'categories' ? 'active' : ''} onClick={() => selectPanel('categories')} type="button">Categories</button>
+            <button aria-current={activePanel === 'study-topics' ? 'page' : undefined} className={activePanel === 'study-topics' ? 'active' : ''} onClick={() => selectPanel('study-topics')} type="button">Study Topics</button>
             <button
               className={activePanel === 'questions' ? 'active' : ''}
+              aria-current={activePanel === 'questions' ? 'page' : undefined}
               onClick={() => selectPanel('questions')}
               type="button"
             >
@@ -179,12 +177,12 @@ export default function DashboardPage() {
             </button>
             <button
               className={activePanel === 'users' ? 'active' : ''}
+              aria-current={activePanel === 'users' ? 'page' : undefined}
               onClick={() => selectPanel('users')}
               type="button"
             >
               Users
             </button>
-            <button type="button">Settings</button>
           </nav>
         </div>
         <div className="dashboard-account">
@@ -198,7 +196,7 @@ export default function DashboardPage() {
         aria-label="Close admin menu"
         className={`offcanvas-backdrop ${sidebarOpen ? 'is-visible' : ''}`}
         onClick={() => setSidebarOpen(false)}
-        tabIndex={sidebarOpen ? 0 : -1}
+        tabIndex={-1}
         type="button"
       />
       <main className="dashboard-content">
@@ -206,18 +204,19 @@ export default function DashboardPage() {
           <button
             aria-controls="admin-sidebar"
             aria-expanded={sidebarOpen}
+            aria-label="Open admin menu"
             className="offcanvas-toggle"
+            id="admin-menu-toggle"
             onClick={() => setSidebarOpen(true)}
             type="button"
           >
             <span className="offcanvas-menu-icon" aria-hidden="true"><i /><i /><i /></span>
-            Menu
           </button>
           <strong>Admin Panel</strong>
         </div>
         <div className="dashboard-content-inner">
           {activePanel === 'overview' ? (
-            <AnalyticsPanel analytics={analytics} posts={posts} selectPanel={selectPanel} students={students} />
+            <AnalyticsPanel analytics={analytics} error={overviewError} loading={overviewLoading} posts={posts} selectPanel={selectPanel} students={students} />
           ) : activePanel === 'posts' ? (
             <PostsPanel
               error={error}
@@ -252,7 +251,7 @@ export default function DashboardPage() {
   );
 }
 
-function AnalyticsPanel({ analytics, posts, selectPanel, students }) {
+function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, students }) {
   const publishedPosts = posts.filter((post) => post.status === 'published').length;
   const activeStudents = students.filter((student) => student.status === 'ACTIVE').length;
   const premiumStudents = students.filter((student) => student.accessTier === 'PREMIUM').length;
@@ -271,9 +270,12 @@ function AnalyticsPanel({ analytics, posts, selectPanel, students }) {
   return (
     <section className="analytics-overview">
       <div className="dashboard-heading analytics-heading">
-        <div><span>Overview</span><h1>Dashboard analytics</h1><p>Monitor content, learners, and premium access from one place.</p></div>
-        <button onClick={() => selectPanel('questions')} type="button">Add questions</button>
+        <h1>Dashboard</h1>
+        <button onClick={() => selectPanel('questions')} type="button">Manage questions</button>
       </div>
+      {loading ? <p className="dashboard-panel overview-status" role="status">Loading dashboard…</p> : error ? (
+        <p className="error-text" role="alert">{error}</p>
+      ) : <>
       <div className="analytics-stat-grid">
         {cards.map((card) => (
           <button className={`analytics-stat-card ${card.tone}`} key={card.label} onClick={() => selectPanel(card.panel)} type="button">
@@ -283,7 +285,7 @@ function AnalyticsPanel({ analytics, posts, selectPanel, students }) {
       </div>
       <div className="analytics-detail-grid">
         <article className="dashboard-panel analytics-activity">
-          <header><span>Latest updates</span><h2>Recent activity</h2></header>
+          <header><h2>Recent activity</h2></header>
           {recentItems.length ? <div className="analytics-activity-list">
             {recentItems.map((item) => <button key={item.id} onClick={() => selectPanel(item.panel)} type="button">
               <i aria-hidden="true" /><span><strong>{item.label}</strong><small>{item.meta}</small></span><time dateTime={item.date}>{formatDate(item.date)}</time>
@@ -291,13 +293,14 @@ function AnalyticsPanel({ analytics, posts, selectPanel, students }) {
           </div> : <p className="empty-state">Activity will appear as content and students are added.</p>}
         </article>
         <aside className="dashboard-panel analytics-content-health">
-          <header><span>Content library</span><h2>Coverage</h2></header>
+          <header><h2>Content library</h2></header>
           <div><span>Study domains</span><strong>{analytics.studyDomains}</strong></div>
           <div><span>Study topics</span><strong>{analytics.studyTopics}</strong></div>
           <div><span>Blog categories</span><strong>{analytics.blogCategories}</strong></div>
           <button onClick={() => selectPanel('study-topics')} type="button">Manage curriculum</button>
         </aside>
       </div>
+      </>}
     </section>
   );
 }

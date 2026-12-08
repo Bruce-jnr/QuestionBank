@@ -287,7 +287,7 @@ export default function StudySessionPage() {
   if (error && !session) {
     return (
       <main className="session-loading">
-        <p>{error}</p>
+        <p role="alert">{error}</p>
         <a href="/student-area">Return to Student Area</a>
       </main>
     );
@@ -420,7 +420,18 @@ export default function StudySessionPage() {
         </div>
       </section>
       <nav className="session-question-navigator" aria-label="Question navigator">
-        {session.questions.map((question, index) => <button aria-label={`Question ${index + 1}${question.answer ? ', answered' : ''}${flagged.has(question.id) ? ', flagged' : ''}`} className={`${index === currentIndex ? 'current' : ''} ${question.answer ? 'answered' : ''} ${flagged.has(question.id) ? 'flagged' : ''}`} key={question.id} onClick={() => goToQuestion(index)} type="button">{index + 1}</button>)}
+        {session.questions.map((question, index) => (
+          <button
+            aria-current={index === currentIndex ? 'step' : undefined}
+            aria-label={`Question ${index + 1}${question.answer ? ', answered' : ''}${flagged.has(question.id) ? ', flagged' : ''}`}
+            className={`${index === currentIndex ? 'current' : ''} ${question.answer ? 'answered' : ''} ${flagged.has(question.id) ? 'flagged' : ''}`}
+            key={question.id}
+            onClick={() => goToQuestion(index)}
+            type="button"
+          >
+            {index + 1}
+          </button>
+        ))}
       </nav>
       <section className="session-question-card">
         <button className={`flag-question ${flagged.has(currentQuestion.id) ? 'active' : ''}`} onClick={() => setFlagged((current) => { const next = new Set(current); if (next.has(currentQuestion.id)) next.delete(currentQuestion.id); else next.add(currentQuestion.id); return next; })} type="button">{flagged.has(currentQuestion.id) ? 'Flagged for review' : 'Flag for review'}</button>
@@ -456,6 +467,7 @@ export default function StudySessionPage() {
         ) : <div className="session-answer-options">
           {!['CLOZE_DROP_DOWN', 'MATRIX_GRID'].includes(currentQuestion.questionType) && currentQuestion.options.map((option) => (
             <button
+              aria-pressed={selected.includes(option.id)}
               className={selected.includes(option.id) ? 'selected' : ''}
               disabled={Boolean(feedback) && session.mode === 'PRACTICE'}
               key={option.id}
@@ -470,6 +482,7 @@ export default function StudySessionPage() {
         {feedback && (
           <div
             className={`answer-feedback ${feedback.isCorrect ? 'correct' : 'review'}`}
+            role="status"
           >
             <strong>
               {feedback.isCorrect ? 'Correct' : 'Review this answer'}
@@ -477,7 +490,7 @@ export default function StudySessionPage() {
             <p>{feedback.rationale}</p>
           </div>
         )}
-        {error && <p className="student-error">{error}</p>}
+        {error && <p className="student-error" role="alert">{error}</p>}
         <div className="session-navigation">
           <button
             disabled={currentIndex === 0 || saving}
@@ -488,7 +501,7 @@ export default function StudySessionPage() {
           </button>
           <button
             aria-busy={saving}
-            disabled={saving}
+            disabled={saving || (!selected.length && !feedback)}
             onClick={
               feedback && session.mode === 'PRACTICE'
                 ? continuePractice
@@ -497,13 +510,9 @@ export default function StudySessionPage() {
             type="button"
           >
             <ButtonLoader loading={saving} loadingText="Saving...">
-              {feedback && session.mode === 'PRACTICE'
-                ? isLast
-                  ? 'Complete Session'
-                  : 'Next Question'
-                : isLast
-                  ? 'Submit Session'
-                  : 'Save and Continue'}
+              {session.mode === 'PRACTICE'
+                ? !feedback ? 'Check answer' : isLast ? 'Complete Session' : 'Next Question'
+                : isLast ? 'Submit Session' : 'Save and Continue'}
             </ButtonLoader>
           </button>
         </div>
