@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
+import FlashcardStudyPanel from '../components/FlashcardStudyPanel';
 import { StudyGuideContent } from './StudyGuidePage';
 import {
   deleteExamSession,
@@ -60,6 +61,7 @@ function StudentNavIcon({ name }) {
     performance: 'M4 20V10m6 10V4m6 16v-7m4 7H2',
     history: 'M12 7v5l3 2m6-2a9 9 0 1 1-3-6.7M21 3v6h-6',
     videos: 'M4 5h12v14H4zM16 9l4-2v10l-4-2z',
+    flashcards: 'M6 5h14v12H6zM16 21H2V9m8 1h6m-6 3h4',
     guides: 'M5 4.5A3.5 3.5 0 0 1 8.5 8H12v13H8.5A3.5 3.5 0 0 0 5 17.5zm14 0A3.5 3.5 0 0 0 15.5 8H12v13h3.5a3.5 3.5 0 0 1 3.5-3.5z',
   };
   return <svg aria-hidden="true" className="student-nav-icon" fill="none" viewBox="0 0 24 24"><path d={paths[name]} /></svg>;
@@ -69,6 +71,7 @@ export default function StudentAreaPage() {
   const activeView =
     new URLSearchParams(window.location.search).get('view') || 'dashboard';
   const showingStudyGuides = activeView === 'study-guides';
+  const showingFlashcards = activeView === 'flashcards';
   const [diagnostic] = useState(readDiagnosticResult);
   const [student, setStudent] = useState(readStudent);
   const [performance, setPerformance] = useState({
@@ -99,13 +102,10 @@ export default function StudentAreaPage() {
       return;
     }
 
-    Promise.all([
-      verifyStudentSession(),
-      getStudentPerformance(),
-      getStudentHistory(),
-      getStudyTopics(),
-      getQuestionAvailability(),
-    ])
+    const studyData = showingFlashcards || showingStudyGuides
+      ? []
+      : [getStudentPerformance(), getStudentHistory(), getStudyTopics(), getQuestionAvailability()];
+    Promise.all([verifyStudentSession(), ...studyData])
       .then(
         ([
           sessionData,
@@ -115,10 +115,12 @@ export default function StudentAreaPage() {
           availabilityData,
         ]) => {
           setStudent(sessionData.student);
-          setPerformance(performanceData.performance);
-          setHistory(historyData.sessions || []);
-          setStudyTopics(categoryData.categories || []);
-          setAvailability(availabilityData);
+          if (performanceData) {
+            setPerformance(performanceData.performance);
+            setHistory(historyData.sessions || []);
+            setStudyTopics(categoryData.categories || []);
+            setAvailability(availabilityData);
+          }
           localStorage.setItem('student', JSON.stringify(sessionData.student));
         },
       )
@@ -127,7 +129,7 @@ export default function StudentAreaPage() {
         localStorage.removeItem('student');
         window.location.assign('/question-bank');
       });
-  }, []);
+  }, [showingFlashcards, showingStudyGuides]);
 
   useOffcanvas({
     open: sidebarOpen, setOpen: setSidebarOpen, panelId: 'student-sidebar',
@@ -233,7 +235,7 @@ export default function StudentAreaPage() {
           </a>
           <nav aria-label="Student navigation">
             <a
-              className={!showingStudyGuides ? 'active' : ''}
+              className={!showingStudyGuides && !showingFlashcards ? 'active' : ''}
               href="/student-area#study"
               onClick={() => setSidebarOpen(false)}
             >
@@ -269,6 +271,15 @@ export default function StudentAreaPage() {
               <StudentNavIcon name="guides" />
               Study Guides
             </a>
+            <a
+              aria-current={showingFlashcards ? 'page' : undefined}
+              className={showingFlashcards ? 'active' : ''}
+              href="/student-area?view=flashcards"
+              onClick={() => setSidebarOpen(false)}
+            >
+              <StudentNavIcon name="flashcards" />
+              Flashcards
+            </a>
           </nav>
         </div>
         <button className="student-signout" onClick={signOut} type="button">
@@ -303,8 +314,9 @@ export default function StudentAreaPage() {
         </div>
         <div className="student-topbar">
           <div className="student-welcome-copy">
-            <h1>{showingStudyGuides ? 'Study guides' : student?.name ? `Welcome back, ${student.name.split(' ')[0]}` : 'Student dashboard'}</h1>
-            {!showingStudyGuides && <p>Resume a session or choose what to study next.</p>}
+            <h1>{showingFlashcards ? 'Flashcards' : showingStudyGuides ? 'Study guides' : student?.name ? `Welcome back, ${student.name.split(' ')[0]}` : 'Student dashboard'}</h1>
+            {showingFlashcards && <p>Recall the answer, then reveal it to check yourself.</p>}
+            {!showingStudyGuides && !showingFlashcards && <p>Resume a session or choose what to study next.</p>}
           </div>
           <div className="student-hero-summary">
             <div className="student-account-summary">
@@ -316,7 +328,9 @@ export default function StudentAreaPage() {
             </div>
           </div>
         </div>
-        {showingStudyGuides ? (
+        {showingFlashcards ? (
+          <FlashcardStudyPanel />
+        ) : showingStudyGuides ? (
           <StudyGuideContent embedded />
         ) : (
           <div className="student-dashboard-flow">

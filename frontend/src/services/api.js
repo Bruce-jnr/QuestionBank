@@ -43,6 +43,29 @@ export function getStudyGuide() {
   return request('/api/public/study-guide')
 }
 
+export function getAdminFlashcardDecks() {
+  return request('/api/admin/flashcards/decks')
+}
+
+export function getAdminFlashcardDeck(id) {
+  return request(`/api/admin/flashcards/decks/${encodeURIComponent(id)}`)
+}
+
+export function saveFlashcardDeck(id, deck) {
+  const path = '/api/admin/flashcards/decks'
+  return request(id ? `${path}/${encodeURIComponent(id)}` : path, {
+    method: id ? 'PUT' : 'POST',
+    body: JSON.stringify(deck),
+  })
+}
+
+export function getStudentFlashcardDecks(signal) {
+  return request('/api/student/flashcards/decks', { tokenType: 'student', signal })
+}
+
+export function getStudentFlashcardDeck(id) {
+  return request(`/api/student/flashcards/decks/${encodeURIComponent(id)}`, { tokenType: 'student' })
+}
 export function getGuestQuestionAvailability() {
   return request('/api/public/question-preview/availability')
 }

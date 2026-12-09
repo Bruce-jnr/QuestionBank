@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import CategoryPanel from '../components/CategoryPanel';
+import FlashcardAdminPanel from '../components/FlashcardAdminPanel';
 import QuestionBankPanel from '../components/QuestionBankPanel';
 import StudyCurriculumPanel from '../components/StudyCurriculumPanel';
 import ButtonLoader from '../components/ButtonLoader';
@@ -12,6 +13,8 @@ import {
   deleteStudent,
   getAdminPosts,
   getAdminCategories,
+  getQuestions,
+  getStudyDomains,
   getStudents,
   resetStudentPassword,
   updateStudent,
@@ -25,7 +28,8 @@ export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [activePanel, setActivePanel] = useState('posts');
+  const [activePanel, setActivePanel] = useState('overview');
+  const [analytics, setAnalytics] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState('');
@@ -59,10 +63,23 @@ export default function DashboardPage() {
 
   useEffect(() => {
     verifySession()
-      .then(() => Promise.all([getAdminPosts(), getStudents()]))
-      .then(([postData, studentData]) => {
+      .then(() => Promise.all([
+        getAdminPosts(), getStudents(),
+        getQuestions('page=1&limit=1'), getQuestions('page=1&limit=1&status=PUBLISHED'),
+        getQuestions('page=1&limit=1&accessTier=PREMIUM'),
+        getAdminCategories('BLOG'), getAdminCategories('STUDY'), getStudyDomains(),
+      ]))
+      .then(([postData, studentData, allQuestions, published, premium, blog, study, domains]) => {
         setPosts(postData.posts || []);
         setStudents(studentData.students || []);
+        setAnalytics({
+          questions: allQuestions.pagination?.total ?? 0,
+          publishedQuestions: published.pagination?.total ?? 0,
+          premiumQuestions: premium.pagination?.total ?? 0,
+          blogCategories: blog.categories?.length ?? 0,
+          studyTopics: study.categories?.length ?? 0,
+          studyDomains: domains.domains?.length ?? 0,
+        });
       })
       .catch((requestError) => {
         setOverviewError(requestError.message);
@@ -131,13 +148,8 @@ export default function DashboardPage() {
               <small>Admin Panel</small>
             </span>
           </a>
-<<<<<<< HEAD
-          <nav className="dashboard-nav">
-            <button onClick={() => selectPanel('posts')} type="button">Dashboard</button>
-=======
           <nav aria-label="Admin navigation" className="dashboard-nav">
             <button aria-current={activePanel === 'overview' ? 'page' : undefined} className={activePanel === 'overview' ? 'active' : ''} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
->>>>>>> video
             <button
               className={activePanel === 'posts' ? 'active' : ''}
               aria-current={activePanel === 'posts' ? 'page' : undefined}
@@ -163,6 +175,14 @@ export default function DashboardPage() {
               type="button"
             >
               Users
+            </button>
+            <button
+              aria-current={activePanel === 'flashcards' ? 'page' : undefined}
+              className={activePanel === 'flashcards' ? 'active' : ''}
+              onClick={() => selectPanel('flashcards')}
+              type="button"
+            >
+              Flashcards
             </button>
           </nav>
         </div>
@@ -196,13 +216,9 @@ export default function DashboardPage() {
           <strong>Admin Panel</strong>
         </div>
         <div className="dashboard-content-inner">
-<<<<<<< HEAD
-          {activePanel === 'posts' ? (
-=======
           {activePanel === 'overview' ? (
             <AnalyticsPanel analytics={analytics} error={overviewError} loading={overviewLoading} posts={posts} selectPanel={selectPanel} students={students} />
           ) : activePanel === 'posts' ? (
->>>>>>> video
             <PostsPanel
               error={error}
               filteredPosts={filteredPosts}
@@ -216,6 +232,8 @@ export default function DashboardPage() {
             <StudyCurriculumPanel />
           ) : activePanel === 'questions' ? (
             <QuestionBankPanel />
+          ) : activePanel === 'flashcards' ? (
+            <FlashcardAdminPanel />
           ) : (
             <UsersPanel
               createStudent={createStudent}
@@ -236,8 +254,6 @@ export default function DashboardPage() {
   );
 }
 
-<<<<<<< HEAD
-=======
 function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, students }) {
   const publishedPosts = posts.filter((post) => post.status === 'published').length;
   const activeStudents = students.filter((student) => student.status === 'ACTIVE').length;
@@ -249,8 +265,8 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
 
   const cards = [
     { label: 'Total students', value: students.length, detail: `${activeStudents} active`, panel: 'users', tone: 'blurple' },
-    { label: 'Question bank', value: analytics.questions, detail: `${analytics.publishedQuestions} published`, panel: 'questions', tone: 'mint' },
-    { label: 'Premium access', value: premiumStudents, detail: `${analytics.premiumQuestions} premium questions`, panel: 'users', tone: 'pink' },
+    { label: 'Question bank', value: analytics?.questions ?? 0, detail: `${analytics?.publishedQuestions ?? 0} published`, panel: 'questions', tone: 'mint' },
+    { label: 'Premium access', value: premiumStudents, detail: `${analytics?.premiumQuestions ?? 0} premium questions`, panel: 'users', tone: 'pink' },
     { label: 'Blog posts', value: posts.length, detail: `${publishedPosts} published`, panel: 'posts', tone: 'yellow' },
   ];
 
@@ -292,7 +308,6 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
   );
 }
 
->>>>>>> video
 function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
   const [showEditor, setShowEditor] = useState(false);
   const [categories, setCategories] = useState([]);

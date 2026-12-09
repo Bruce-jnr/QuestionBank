@@ -75,6 +75,12 @@ enum AccessTier {
   PREMIUM
 }
 
+enum FlashcardDeckStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
 enum VideoStatus {
   PROCESSING
   DRAFT
@@ -234,6 +240,7 @@ model Category {
   domain        StudyDomain?        @relation(fields: [domain_id], references: [id], onDelete: SetNull)
   modules       StudyModule[]
   videos        Video[]
+  flashcard_decks FlashcardDeck[]
 
   @@map("categories")
 }
@@ -287,6 +294,35 @@ model StudyModule {
 
   @@index([topic_id, display_order])
   @@map("study_modules")
+}
+
+model FlashcardDeck {
+  id          String              @id @default(uuid()) @db.Uuid
+  title       String              @db.VarChar(160)
+  description String?            @db.Text
+  topic_id    Int?
+  access_tier AccessTier          @default(FREE)
+  status      FlashcardDeckStatus @default(DRAFT)
+  created_at  DateTime           @default(now()) @db.Timestamp(6)
+  updated_at  DateTime           @updatedAt @db.Timestamp(6)
+  topic       Category?          @relation(fields: [topic_id], references: [id], onDelete: SetNull)
+  cards       Flashcard[]
+
+  @@index([status, access_tier])
+  @@index([topic_id])
+  @@map("flashcard_decks")
+}
+
+model Flashcard {
+  id       String        @id @default(uuid()) @db.Uuid
+  deck_id  String        @db.Uuid
+  prompt   String        @db.Text
+  answer   String        @db.Text
+  position Int
+  deck     FlashcardDeck @relation(fields: [deck_id], references: [id], onDelete: Cascade)
+
+  @@unique([deck_id, position])
+  @@map("flashcards")
 }
 
 model Comment {

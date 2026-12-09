@@ -9,6 +9,7 @@ const studentAuthRoutes = require('./studentAuth');
 const studentRoutes = require('./students');
 const contactRoutes = require('./contact');
 const guestQuestionRoutes = require('./guestQuestions');
+const { adminRouter: adminFlashcardRoutes, studentRouter: studentFlashcardRoutes } = require('./flashcards');
 const { publicRouter: publicStudyRoutes, adminRouter: adminStudyRoutes } = require('./studyContent');
 
 function mountExpressRoutes(app) {
@@ -25,6 +26,8 @@ function mountExpressRoutes(app) {
   app.use('/api/students', json, studentRoutes);
   app.use('/api/questions', json, questionRoutes);
   app.use('/api/exam-sessions', json, examRoutes);
+  app.use('/api/admin/flashcards', json, adminFlashcardRoutes);
+  app.use('/api/student/flashcards', studentFlashcardRoutes);
 }
 
 module.exports = { mountExpressRoutes };
