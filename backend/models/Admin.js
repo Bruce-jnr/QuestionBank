@@ -15,14 +15,6 @@ class Admin {
     });
   }
 
-  static async create(username, password, email = null) {
-    const admin = await prisma.admin.create({
-      data: { username, password, email },
-      select: { id: true }
-    });
-    return admin.id;
-  }
-
 }
 
 module.exports = Admin;

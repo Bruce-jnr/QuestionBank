@@ -66,8 +66,4 @@ function createRateLimiter({
   };
 }
 
-module.exports = {
-  createRateLimiter,
-  DEFAULT_MAX_ATTEMPTS,
-  DEFAULT_WINDOW_MS,
-};
+module.exports = { createRateLimiter };

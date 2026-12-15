@@ -1,12 +1,14 @@
 const assert = require('node:assert/strict');
+const { once } = require('node:events');
 const { test, mock } = require('node:test');
+const express = require('express');
 
 process.env.JWT_SECRET = 'unit-test-secret-for-session-version-verification';
 const prisma = {
   admin: { findUnique: mock.fn(), findFirst: mock.fn(), updateMany: mock.fn() },
   student: { findUnique: mock.fn() },
   category: { findMany: mock.fn() },
-  comment: { findMany: mock.fn(), update: mock.fn() },
+  comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
   passwordResetOtp: { updateMany: mock.fn(), create: mock.fn(), findFirst: mock.fn() },
   $transaction: mock.fn(),
   userAnswer: { findMany: mock.fn(async () => []) },
@@ -26,14 +28,13 @@ const { updateAdminProfile, confirmAdminEmail } = require('./controllers/adminPr
 const { getCategories } = require('./controllers/categoryController');
 const { getPerformance } = require('./controllers/examController');
 const Comment = require('./models/Comment');
+const { mountExpressRoutes } = require('./routes/express');
 
 function response() {
   return {
     statusCode: 200,
     status(code) { this.statusCode = code; return this; },
     json(body) { this.body = body; return this; },
-    writeHead(code) { this.statusCode = code; },
-    end(json) { this.body = JSON.parse(json); },
   };
 }
 
@@ -131,7 +132,7 @@ test('a verified recovery address replaces the old address and revokes existing 
 test('public study topics select distribution data and respect parent publication', async () => {
   prisma.category.findMany.mock.mockImplementation(async () => [{ id: 1, name: 'Care', distribution: 20 }]);
   const result = response();
-  await getCategories({ url: '/api/public/categories?type=STUDY', headers: { host: 'example.com' } }, result);
+  await getCategories({ query: { type: 'STUDY' } }, result);
   const [query] = prisma.category.findMany.mock.calls[0].arguments;
   assert.equal(query.where.is_published, true);
   assert.deepEqual(query.where.OR, [{ domain_id: null }, { domain: { is_published: true } }]);
@@ -179,4 +180,44 @@ test('Railway rate limits use independent edge addresses when enabled', (context
   limiter(first, res, next);
   assert.equal(next.mock.callCount(), 2);
   assert.equal(res.statusCode, 429);
+});
+
+test('Express keeps public categories and admin comment moderation on their original paths', async (context) => {
+  const app = express();
+  mountExpressRoutes(app);
+  app.use((_req, res) => res.sendStatus(404));
+  const server = app.listen(0, '127.0.0.1');
+  context.after(() => new Promise((resolve, reject) => server.close((error) => {
+    if (error) reject(error);
+    else resolve();
+  })));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  prisma.category.findMany.mock.mockImplementation(async () => [{ id: 1, name: 'Care', distribution: 20 }]);
+  const categories = await fetch(`${base}/api/public/categories?type=STUDY`);
+  assert.equal(categories.status, 200);
+  assert.deepEqual((await categories.json()).categories, [{ id: 1, name: 'Care', distribution: 20 }]);
+
+  const unauthenticated = await fetch(`${base}/api/comments/31/status`, { method: 'PUT' });
+  assert.equal(unauthenticated.status, 401);
+  await unauthenticated.arrayBuffer();
+
+  prisma.admin.findUnique.mock.mockImplementation(async () => ({ session_version: 3 }));
+  prisma.comment.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
+  prisma.comment.findUnique.mock.mockImplementation(async () => ({ id: 31, status: 'approved' }));
+  const authorization = `Bearer ${generateToken(1, 'test-admin', 3)}`;
+  const moderation = await fetch(`${base}/api/comments/31/status`, {
+    method: 'PUT',
+    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'approved' }),
+  });
+  assert.equal(moderation.status, 200);
+  assert.deepEqual((await moderation.json()).comment, { id: 31, status: 'approved' });
+  const [update] = prisma.comment.updateMany.mock.calls[0].arguments;
+  assert.deepEqual(update, { where: { id: 31 }, data: { status: 'approved' } });
+
+  const unsupported = await fetch(`${base}/api/comments/31/status`, { headers: { Authorization: authorization } });
+  assert.equal(unsupported.status, 404);
+  await unsupported.arrayBuffer();
 });

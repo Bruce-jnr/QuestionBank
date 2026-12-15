@@ -8,7 +8,6 @@ require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 const portalDomain = process.env.VITE_PORTAL_DOMAIN;
 require('dotenv').config({ path: path.resolve(__dirname, '.env'), override: true });
 
-const { handleApiRoutes } = require('./routes');
 const { mountExpressRoutes } = require('./routes/express');
 const { cors } = require('./middleware/cors');
 const { routePortals } = require('./middleware/portals');
@@ -29,11 +28,6 @@ app.use(cors());
 
 mountExpressRoutes(app);
 
-app.use((req, res, next) => {
-  if (handleApiRoutes(req, res, req.path)) return;
-  next();
-});
-
 app.use('/uploads', express.static(uploadsDir));
 app.use(express.static(frontendDir));
 
@@ -49,8 +43,11 @@ app.use((req, res) => {
 });
 
 app.use((error, req, res, next) => {
-  console.error('Server error:', error);
   if (res.headersSent) return next(error);
+  if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON in request body' });
+  if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
+  if (error instanceof URIError && error.status === 400) return res.status(400).json({ error: 'Invalid request path' });
+  console.error('Server error:', error);
   return res.status(500).json({ error: 'Internal server error' });
 });
 

@@ -1,31 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
-const { questionContentWithMedia } = require('../utils/questionMedia');
-
-const clientNeeds = [
-  'MANAGEMENT_OF_CARE',
-  'SAFETY_AND_INFECTION_CONTROL',
-  'HEALTH_PROMOTION_AND_MAINTENANCE',
-  'PSYCHOSOCIAL_INTEGRITY',
-  'BASIC_CARE_AND_COMFORT',
-  'PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES',
-  'REDUCTION_OF_RISK_POTENTIAL',
-  'PHYSIOLOGICAL_ADAPTATION',
-];
-
-const questionTypes = [
-  'MULTIPLE_CHOICE',
-  'MULTIPLE_RESPONSE',
-  'EXTENDED_MULTIPLE_RESPONSE',
-  'DRAG_DROP',
-  'HOT_SPOT',
-  'MATRIX_GRID',
-  'CLOZE_DROP_DOWN',
-  'CASE_STUDY',
-  'RATIONALE_PAIRED',
-  'BOW_TIE',
-];
+const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
 
 const startSchema = z.object({
   clientNeed: z.enum(clientNeeds).nullable().optional(),
@@ -38,26 +14,6 @@ const answerSchema = z.object({
   selected: z.array(z.string()).min(1),
 });
 
-function shuffle(values) {
-  const items = [...values];
-  for (let index = items.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(Math.random() * (index + 1));
-    [items[index], items[target]] = [items[target], items[index]];
-  }
-  return items;
-}
-
-function publicQuestion(question) {
-  return {
-    id: question.id,
-    stem: question.stem,
-    prompt: question.prompt,
-    options: question.options,
-    content: questionContentWithMedia(question.content),
-    clientNeed: question.client_need,
-    questionType: question.question_type,
-  };
-}
 
 async function getAvailability(req, res) {
   try {
@@ -93,9 +49,9 @@ async function startPreview(req, res) {
         ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
       },
     });
-    const selected = shuffle(questions).slice(0, result.data.questionCount);
+    const selected = sampleQuestions(questions, result.data.questionCount);
     if (!selected.length) return res.status(409).json({ error: 'No free questions are available for this selection' });
-    return res.json({ questions: selected.map(publicQuestion) });
+    return res.json({ questions: selected.map(studyQuestion) });
   } catch (error) {
     console.error('Start guest preview error:', error);
     return res.status(500).json({ error: 'Unable to start guest practice' });

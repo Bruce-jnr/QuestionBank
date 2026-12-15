@@ -154,22 +154,4 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
     req.on('error', reject);
   });
 }
-function deleteFile(filePath) {
-  try {
-    const fullPath = path.join(UPLOAD_DIR, path.basename(filePath));
-    if (fs.existsSync(fullPath)) {
-      fs.unlinkSync(fullPath);
-      return true;
-    }
-    return false;
-  } catch (error) {
-    console.error('Error deleting file:', error);
-    return false;
-  }
-}
-
-module.exports = {
-  parseMultipartFormData,
-  deleteFile,
-  UPLOAD_DIR,
-};
+module.exports = { parseMultipartFormData };

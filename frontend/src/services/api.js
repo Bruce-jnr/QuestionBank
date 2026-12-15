@@ -5,7 +5,7 @@ async function request(path, options = {}) {
   const response = await fetch(path, {
     ...fetchOptions,
     headers: {
-      'Content-Type': 'application/json',
+      ...(fetchOptions.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...fetchOptions.headers,
     },
@@ -126,29 +126,22 @@ export function deleteCategory(categoryId) {
   return request(`/api/categories/${categoryId}`, { method: 'DELETE' })
 }
 
-export async function uploadImage(file) {
+function uploadImageFile(path, file) {
   const body = new FormData()
   body.append('image', file)
-  const response = await fetch('/api/upload', {
+  return request(path, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
     body,
   })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'Image upload failed')
+}
+
+export async function uploadImage(file) {
+  const data = await uploadImageFile('/api/upload', file)
   return data.file
 }
 
 export async function uploadQuestionImage(file) {
-  const body = new FormData()
-  body.append('image', file)
-  const response = await fetch('/api/question-images', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${localStorage.getItem('authToken') || ''}` },
-    body,
-  })
-  const data = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(data.error || 'Question image upload failed')
+  const data = await uploadImageFile('/api/question-images', file)
   return data.image
 }
 

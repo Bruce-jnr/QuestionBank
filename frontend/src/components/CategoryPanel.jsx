@@ -8,31 +8,13 @@ import {
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
 
-const clientNeeds = [
-  ['', 'Select a Client Need'],
-  ['MANAGEMENT_OF_CARE', 'Management of Care'],
-  ['SAFETY_AND_INFECTION_CONTROL', 'Safety and Infection Control'],
-  ['HEALTH_PROMOTION_AND_MAINTENANCE', 'Health Promotion and Maintenance'],
-  ['PSYCHOSOCIAL_INTEGRITY', 'Psychosocial Integrity'],
-  ['BASIC_CARE_AND_COMFORT', 'Basic Care and Comfort'],
-  [
-    'PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES',
-    'Pharmacological and Parenteral Therapies',
-  ],
-  ['REDUCTION_OF_RISK_POTENTIAL', 'Reduction of Risk Potential'],
-  ['PHYSIOLOGICAL_ADAPTATION', 'Physiological Adaptation'],
-];
-
 const emptyForm = {
   name: '',
   slug: '',
   description: '',
-  distribution: '',
-  clientNeed: '',
-  type: 'BLOG',
 };
 
-export default function CategoryPanel({ categoryType }) {
+export default function CategoryPanel() {
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState(null);
@@ -43,7 +25,7 @@ export default function CategoryPanel({ categoryType }) {
 
   async function loadCategories() {
     try {
-      const data = await getAdminCategories(categoryType);
+      const data = await getAdminCategories('BLOG');
       setCategories(data.categories || []);
     } catch (requestError) {
       setError(requestError.message);
@@ -51,10 +33,10 @@ export default function CategoryPanel({ categoryType }) {
   }
 
   useEffect(() => {
-    getAdminCategories(categoryType)
+    getAdminCategories('BLOG')
       .then((data) => setCategories(data.categories || []))
       .catch((requestError) => setError(requestError.message));
-  }, [categoryType]);
+  }, []);
 
   function openEditor(category = null) {
     setEditing(category);
@@ -64,11 +46,8 @@ export default function CategoryPanel({ categoryType }) {
             name: category.name,
             slug: category.slug || '',
             description: category.description || '',
-            distribution: category.distribution ?? '',
-            clientNeed: category.client_need || '',
-            type: category.type,
           }
-        : { ...emptyForm, type: categoryType },
+        : emptyForm,
     );
     setError('');
     setShowEditor(true);
@@ -78,14 +57,7 @@ export default function CategoryPanel({ categoryType }) {
     event.preventDefault();
     setError('');
     setSaving(true);
-    const payload = {
-      ...form,
-      distribution:
-        form.type === 'STUDY' && form.distribution !== ''
-          ? Number(form.distribution)
-          : null,
-      clientNeed: form.type === 'STUDY' ? form.clientNeed || null : null,
-    };
+    const payload = { ...form, type: 'BLOG' };
     try {
       if (editing) await updateCategory(editing.id, payload);
       else await createCategory(payload);
@@ -117,17 +89,11 @@ export default function CategoryPanel({ categoryType }) {
     <>
       <div className="dashboard-heading">
         <div>
-          <h1>
-            {categoryType === 'BLOG' ? 'Blog Categories' : 'Study Topics'}
-          </h1>
-          <p>
-            {categoryType === 'BLOG'
-              ? 'Organize articles published on the blog.'
-              : 'Manage NCLEX topics, distributions, and question mappings.'}
-          </p>
+          <h1>Blog Categories</h1>
+          <p>Organize articles published on the blog.</p>
         </div>
         <button onClick={() => openEditor()} type="button">
-          Add {categoryType === 'BLOG' ? 'Blog Category' : 'Study Topic'}
+          Add Blog Category
         </button>
       </div>
       {error && <p className="error-text">{error}</p>}
@@ -137,12 +103,7 @@ export default function CategoryPanel({ categoryType }) {
             <thead>
               <tr>
                 <th>Name</th>
-                {categoryType === 'STUDY' && (
-                  <>
-                    <th>Distribution</th>
-                    <th>Client Need</th>
-                  </>
-                )}
+
                 <th>Actions</th>
               </tr>
             </thead>
@@ -153,19 +114,7 @@ export default function CategoryPanel({ categoryType }) {
                     <strong>{category.name}</strong>
                     <small>{category.description || 'No description'}</small>
                   </td>
-                  {categoryType === 'STUDY' && (
-                    <>
-                      <td>
-                        {category.distribution == null
-                          ? '—'
-                          : `${category.distribution}%`}
-                      </td>
-                      <td>
-                        {category.client_need?.replaceAll('_', ' ') ||
-                          'Not mapped'}
-                      </td>
-                    </>
-                  )}
+
                   <td>
                     <div className="dashboard-actions">
                       <button
@@ -200,10 +149,7 @@ export default function CategoryPanel({ categoryType }) {
             </tbody>
           </table>
           {!categories.length && (
-            <p className="empty-state">
-              No {categoryType === 'BLOG' ? 'blog categories' : 'study topics'}{' '}
-              found.
-            </p>
+            <p className="empty-state">No blog categories found.</p>
           )}
         </div>
       </section>
@@ -215,13 +161,8 @@ export default function CategoryPanel({ categoryType }) {
           >
             <div className="modal-heading">
               <div>
-                <span className="category-label">
-                  {form.type === 'BLOG' ? 'Blog category' : 'Study topic'}
-                </span>
-                <h2>
-                  {editing ? 'Edit' : 'Add'}{' '}
-                  {form.type === 'BLOG' ? 'Category' : 'Study Topic'}
-                </h2>
+                <span className="category-label">Blog category</span>
+                <h2>{editing ? 'Edit Category' : 'Add Category'}</h2>
               </div>
               <button
                 aria-label="Close editor"
@@ -263,39 +204,6 @@ export default function CategoryPanel({ categoryType }) {
                 }
               />
             </label>
-            {form.type === 'STUDY' && (
-              <>
-                <label>
-                  NCLEX distribution percentage
-                  <input
-                    max="100"
-                    min="0"
-                    required
-                    type="number"
-                    value={form.distribution}
-                    onChange={(event) =>
-                      setForm({ ...form, distribution: event.target.value })
-                    }
-                  />
-                </label>
-                <label>
-                  Question-bank Client Need
-                  <select
-                    required
-                    value={form.clientNeed}
-                    onChange={(event) =>
-                      setForm({ ...form, clientNeed: event.target.value })
-                    }
-                  >
-                    {clientNeeds.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
             <div className="question-editor-actions">
               <button
                 className="secondary-button"

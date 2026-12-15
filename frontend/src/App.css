@@ -5084,10 +5084,6 @@ body.offcanvas-open {
     border-top: 1px solid #e2e6ea;
   }
 
-  .dashboard {
-    grid-template-columns: 1fr;
-  }
-
   .dashboard-sidebar {
     position: fixed;
     z-index: 120;

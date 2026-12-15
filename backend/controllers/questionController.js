@@ -1,30 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { questionWithMedia } = require('../utils/questionMedia');
-
-const clientNeeds = [
-  'MANAGEMENT_OF_CARE',
-  'SAFETY_AND_INFECTION_CONTROL',
-  'HEALTH_PROMOTION_AND_MAINTENANCE',
-  'PSYCHOSOCIAL_INTEGRITY',
-  'BASIC_CARE_AND_COMFORT',
-  'PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES',
-  'REDUCTION_OF_RISK_POTENTIAL',
-  'PHYSIOLOGICAL_ADAPTATION',
-];
-
-const questionTypes = [
-  'MULTIPLE_CHOICE',
-  'MULTIPLE_RESPONSE',
-  'EXTENDED_MULTIPLE_RESPONSE',
-  'DRAG_DROP',
-  'HOT_SPOT',
-  'MATRIX_GRID',
-  'CLOZE_DROP_DOWN',
-  'CASE_STUDY',
-  'RATIONALE_PAIRED',
-  'BOW_TIE',
-];
+const { clientNeeds, questionTypes } = require('../utils/studyQuestions');
 
 const questionSchema = z.object({
   externalId: z.string().trim().max(100).nullable().optional(),

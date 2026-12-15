@@ -1,87 +1,70 @@
 const Post = require('../models/Post');
-function sendJSON(res, statusCode, data) {
-  res.writeHead(statusCode, {
-    'Content-Type': 'application/json'
-  });
-  res.end(JSON.stringify(data));
-}
 async function getPublishedPosts(req, res) {
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const page = parseInt(url.searchParams.get('page') || '1', 10);
-    const limit = parseInt(url.searchParams.get('limit') || '10', 10);
-    const search = url.searchParams.get('search') || '';
-    const category = url.searchParams.get('category') || null;
-    const featured = url.searchParams.get('featured') === 'true' ? true : null;
+    const page = parseInt(req.query.page || '1', 10);
+    const limit = parseInt(req.query.limit || '10', 10);
+    const search = req.query.search || '';
+    const category = req.query.category || null;
+    const featured = req.query.featured === 'true' ? true : null;
     if (isNaN(page) || page < 1) {
-      return sendJSON(res, 400, { error: 'Invalid page number' });
+      return res.status(400).json({ error: 'Invalid page number' });
     }
     if (isNaN(limit) || limit < 1 || limit > 100) {
-      return sendJSON(res, 400, { error: 'Invalid limit (must be between 1 and 100)' });
+      return res.status(400).json({ error: 'Invalid limit (must be between 1 and 100)' });
     }
-    const result = await Post.findAll({ 
-      page, 
-      limit, 
-      search, 
+    const result = await Post.findAll({
+      page,
+      limit,
+      search,
       status: 'published',
       category,
       featured
     });
-    
-    sendJSON(res, 200, result);
+
+    return res.json(result);
   } catch (error) {
     console.error('Error fetching published posts:', error);
-    sendJSON(res, 500, { error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 async function getPostBySlug(req, res) {
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const pathParts = url.pathname.split('/');
-    const slug = pathParts[pathParts.length - 1];
+    const { slug } = req.params;
 
     if (!slug) {
-      return sendJSON(res, 400, { error: 'Slug is required' });
+      return res.status(400).json({ error: 'Slug is required' });
     }
 
     const post = await Post.findBySlug(slug);
-    
-    if (!post) {
-      return sendJSON(res, 404, { error: 'Post not found' });
-    }
-    if (post.status !== 'published') {
-      return sendJSON(res, 404, { error: 'Post not found' });
+
+    if (post?.status !== 'published') {
+      return res.status(404).json({ error: 'Post not found' });
     }
 
-    sendJSON(res, 200, { post });
+    return res.json({ post });
   } catch (error) {
     console.error('Error fetching post:', error);
-    sendJSON(res, 500, { error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 async function getPostById(req, res) {
   try {
-    const url = new URL(req.url, `http://${req.headers.host}`);
-    const pathParts = url.pathname.split('/');
-    const id = parseInt(pathParts[pathParts.length - 1]);
+    const id = Number(req.params[0]);
 
     if (!id || isNaN(id)) {
-      return sendJSON(res, 400, { error: 'Invalid post ID' });
+      return res.status(400).json({ error: 'Invalid post ID' });
     }
 
     const post = await Post.findById(id);
-    
-    if (!post) {
-      return sendJSON(res, 404, { error: 'Post not found' });
-    }
-    if (post.status !== 'published') {
-      return sendJSON(res, 404, { error: 'Post not found' });
+
+    if (post?.status !== 'published') {
+      return res.status(404).json({ error: 'Post not found' });
     }
 
-    sendJSON(res, 200, { post });
+    return res.json({ post });
   } catch (error) {
     console.error('Error fetching post:', error);
-    sendJSON(res, 500, { error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 

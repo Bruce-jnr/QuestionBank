@@ -3,6 +3,7 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import FlashcardStudyPanel from '../components/FlashcardStudyPanel';
+import { displayTopic, questionTypes } from '../data/studyQuestions';
 import { StudyGuideContent } from './StudyGuidePage';
 import {
   deleteExamSession,
@@ -16,20 +17,6 @@ import {
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
 import { publicUrl, studentSignInUrl } from '../utils/portals';
-
-const questionTypes = [
-  ['', 'All question types'],
-  ['MULTIPLE_CHOICE', 'Multiple choice'],
-  ['MULTIPLE_RESPONSE', 'Multiple response'],
-  ['EXTENDED_MULTIPLE_RESPONSE', 'NGN extended multiple response'],
-  ['DRAG_DROP', 'NGN drag and drop'],
-  ['HOT_SPOT', 'NGN enhanced hot spot'],
-  ['MATRIX_GRID', 'Matrix grid'],
-  ['CLOZE_DROP_DOWN', 'Cloze drop-down'],
-  ['CASE_STUDY', 'NGN case study'],
-  ['RATIONALE_PAIRED', 'Rationale paired'],
-  ['BOW_TIE', 'Bow tie'],
-];
 
 function readDiagnosticResult() {
   try {
@@ -47,14 +34,6 @@ function readStudent() {
   }
 }
 
-function displayTopic(value) {
-  if (!value) return 'Mixed Topics';
-  return value
-    .toLowerCase()
-    .split('_')
-    .map((word) => word[0].toUpperCase() + word.slice(1))
-    .join(' ');
-}
 
 function StudentNavIcon({ name }) {
   const paths = {
@@ -421,6 +400,7 @@ export default function StudentAreaPage() {
                     value={questionType}
                     onChange={(event) => setQuestionType(event.target.value)}
                   >
+                    <option value="">All question types</option>
                     {questionTypes.map(([value, label]) => (
                       <option key={value || 'all'} value={value}>{label}</option>
                     ))}

@@ -1,27 +1,18 @@
-const {
-  getAllCategories,
-  getCategory,
-  createCategory,
-  updateCategory,
-  deleteCategory
-} = require('../controllers/categoryController');
+const express = require('express');
+const { getCategories, getAllCategories, getCategory, createCategory, updateCategory, deleteCategory } = require('../controllers/categoryController');
 const { authenticateToken } = require('../middleware/auth');
+const { legacyJsonBody: json } = require('../middleware/jsonBody');
 
-const collectionHandlers = { GET: getAllCategories, POST: createCategory };
-const itemHandlers = { GET: getCategory, PUT: updateCategory, PATCH: updateCategory, DELETE: deleteCategory };
+const adminRouter = express.Router();
+const publicRouter = express.Router();
+const itemPath = /^\/(\d+)$/;
+adminRouter.get('/', authenticateToken, getAllCategories);
+adminRouter.post('/', authenticateToken, json, createCategory);
+adminRouter.get(itemPath, authenticateToken, getCategory);
+adminRouter.put(itemPath, authenticateToken, json, updateCategory);
+adminRouter.patch(itemPath, authenticateToken, json, updateCategory);
+adminRouter.delete(itemPath, authenticateToken, deleteCategory);
+publicRouter.get('/', getCategories);
 
-function handleCategoryRoutes(req, res) {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const pathname = url.pathname;
-  const handlers = pathname === '/api/categories'
-    ? collectionHandlers
-    : /^\/api\/categories\/\d+$/.test(pathname) ? itemHandlers : {};
-  if (!Object.hasOwn(handlers, req.method)) return false;
-  authenticateToken(req, res, () => handlers[req.method](req, res));
-  return true;
-}
-
-module.exports = {
-  handleCategoryRoutes
-};
+module.exports = { adminRouter, publicRouter };
 

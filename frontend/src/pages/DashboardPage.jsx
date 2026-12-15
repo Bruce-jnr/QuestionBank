@@ -230,7 +230,7 @@ export default function DashboardPage() {
               setSearch={setSearch}
             />
           ) : activePanel === 'categories' ? (
-            <CategoryPanel categoryType="BLOG" />
+            <CategoryPanel />
           ) : activePanel === 'study-topics' ? (
             <StudyCurriculumPanel />
           ) : activePanel === 'questions' ? (

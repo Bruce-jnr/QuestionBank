@@ -1,5 +1,6 @@
 const prisma = require('../src/config/database');
 const { verifyToken } = require('../src/config/auth');
+const { hasPremiumAccess } = require('../utils/studentAccess');
 
 function authenticate(role) {
   const student = role === 'student';
@@ -16,7 +17,7 @@ function authenticate(role) {
       const account = student
         ? await prisma.student.findUnique({
           where: { id: decoded.userId },
-          select: { session_version: true, status: true },
+          select: { session_version: true, status: true, access_tier: true, premium_until: true },
         })
         : await prisma.admin.findUnique({
           where: { id: decoded.userId },
@@ -28,6 +29,7 @@ function authenticate(role) {
       const { sessionVersion, ...user } = decoded;
       req.user = user;
       req.sessionVersion = sessionVersion;
+      if (student) req.hasPremiumAccess = hasPremiumAccess(account);
     } catch (error) {
       console.error('Session verification error:', error);
       return res.status(500).json({ error: 'Unable to verify session' });

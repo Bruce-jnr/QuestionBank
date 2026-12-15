@@ -20,4 +20,4 @@ function questionWithMedia(question) {
   return { ...question, content: questionContentWithMedia(question.content) };
 }
 
-module.exports = { mediaUrl, questionContentWithMedia, questionWithMedia };
+module.exports = { questionContentWithMedia, questionWithMedia };

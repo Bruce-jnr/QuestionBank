@@ -1,31 +1,7 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
-const { questionContentWithMedia } = require('../utils/questionMedia');
-
-const clientNeeds = [
-  'MANAGEMENT_OF_CARE',
-  'SAFETY_AND_INFECTION_CONTROL',
-  'HEALTH_PROMOTION_AND_MAINTENANCE',
-  'PSYCHOSOCIAL_INTEGRITY',
-  'BASIC_CARE_AND_COMFORT',
-  'PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES',
-  'REDUCTION_OF_RISK_POTENTIAL',
-  'PHYSIOLOGICAL_ADAPTATION',
-];
-
-const questionTypes = [
-  'MULTIPLE_CHOICE',
-  'MULTIPLE_RESPONSE',
-  'EXTENDED_MULTIPLE_RESPONSE',
-  'DRAG_DROP',
-  'HOT_SPOT',
-  'MATRIX_GRID',
-  'CLOZE_DROP_DOWN',
-  'CASE_STUDY',
-  'RATIONALE_PAIRED',
-  'BOW_TIE',
-];
+const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
 
 const startSchema = z.object({
   mode: z.enum(['PRACTICE', 'TEST']),
@@ -40,30 +16,6 @@ const answerSchema = z.object({
   timeSpentSec: z.coerce.number().int().min(0).max(86400).default(0),
 });
 
-function shuffle(values) {
-  const items = [...values];
-  for (let index = items.length - 1; index > 0; index -= 1) {
-    const target = Math.floor(Math.random() * (index + 1));
-    [items[index], items[target]] = [items[target], items[index]];
-  }
-  return items;
-}
-
-function exposedQuestion(question, revealAnswers = false) {
-  return {
-    id: question.id,
-    stem: question.stem,
-    prompt: question.prompt,
-    options: question.options,
-    content: questionContentWithMedia(question.content),
-    clientNeed: question.client_need,
-    questionType: question.question_type,
-    ...(revealAnswers ? {
-      correctAnswers: question.correct_answers,
-      rationale: question.rationale,
-    } : {}),
-  };
-}
 
 function validationError(res, result) {
   return res.status(400).json({ error: result.error.issues[0]?.message || 'Invalid request' });
@@ -99,7 +51,8 @@ function sessionPayload(session) {
       const answer = answers.get(question.id);
       const reveal = session.is_completed || (session.mode === 'PRACTICE' && Boolean(answer));
       return {
-        ...exposedQuestion(question, reveal),
+        ...studyQuestion(question),
+        ...(reveal ? { correctAnswers: question.correct_answers, rationale: question.rationale } : {}),
         position,
         answer: answer ? {
           selected: answer.selected,
@@ -118,23 +71,14 @@ async function startSession(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const student = await prisma.student.findUnique({
-      where: { id: req.user.userId },
-      select: { access_tier: true, premium_until: true, status: true },
-    });
-    if (!student || student.status !== 'ACTIVE') {
-      return res.status(403).json({ error: 'Student account is unavailable' });
-    }
-    const hasPremium = student.access_tier === 'PREMIUM'
-      && (!student.premium_until || student.premium_until > new Date());
     const where = {
       status: 'PUBLISHED',
-      ...(!hasPremium ? { access_tier: 'FREE' } : {}),
+      ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}),
       ...(result.data.clientNeed ? { client_need: result.data.clientNeed } : {}),
       ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
     };
     const available = await prisma.question.findMany({ where, select: { id: true } });
-    const selected = shuffle(available).slice(0, result.data.questionCount);
+    const selected = sampleQuestions(available, result.data.questionCount);
     if (!selected.length) {
       return res.status(409).json({ error: 'No published questions are available for this selection' });
     }
@@ -374,13 +318,7 @@ async function getPerformance(req, res) {
 
 async function getAvailability(req, res) {
   try {
-    const student = await prisma.student.findUnique({
-      where: { id: req.user.userId },
-      select: { access_tier: true, premium_until: true, status: true },
-    });
-    if (!student || student.status !== 'ACTIVE') return res.status(403).json({ error: 'Student account is unavailable' });
-    const hasPremium = student.access_tier === 'PREMIUM'
-      && (!student.premium_until || student.premium_until > new Date());
+    const hasPremium = req.hasPremiumAccess;
     const groups = await prisma.question.groupBy({
       by: ['client_need', 'question_type', 'access_tier'],
       where: { status: 'PUBLISHED' },

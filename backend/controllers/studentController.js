@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
+const { hasPremiumAccess } = require('../utils/studentAccess');
 const {
   comparePassword,
   generateStudentToken,
@@ -36,15 +37,13 @@ function validationError(res, result) {
 }
 
 function publicStudent(student) {
-  const premiumActive = student.access_tier === 'PREMIUM'
-    && (!student.premium_until || student.premium_until > new Date());
   return {
     id: student.id,
     name: student.full_name,
     email: student.email,
     status: student.status,
     mustChangePassword: student.must_change_password,
-    accessTier: premiumActive ? 'PREMIUM' : 'FREE',
+    accessTier: hasPremiumAccess(student) ? 'PREMIUM' : 'FREE',
     configuredAccessTier: student.access_tier,
     premiumUntil: student.premium_until,
     created_at: student.created_at,

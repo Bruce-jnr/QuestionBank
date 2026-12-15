@@ -1,24 +1,23 @@
 const Setting = require('../models/Setting');
 
-function sendJSON(res, statusCode, data) {
-  res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify(data));
-}
 async function getSettings(req, res) {
   try {
     const settings = await Setting.findAll();
-    sendJSON(res, 200, { settings });
+    return res.json({ settings });
   } catch (error) {
     console.error('Error fetching settings:', error);
-    sendJSON(res, 500, { error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 async function updateSettings(req, res) {
   try {
-    let body = '';
-    req.on('data', chunk => {
-      body += chunk.toString();
-    });
+    const { settings } = req.body ?? {};
+    if (!settings || typeof settings !== 'object' || Array.isArray(settings)) {
+      return res.status(400).json({ error: 'Invalid settings data' });
+    }
+
+    const updatedSettings = await Setting.updateMultiple(settings);
+    return res.json({ message: 'Settings updated successfully', settings: updatedSettings });
 
     req.on('end', async () => {
       try {
@@ -26,24 +25,24 @@ async function updateSettings(req, res) {
         const { settings } = data;
 
         if (!settings || typeof settings !== 'object') {
-          return sendJSON(res, 400, { error: 'Invalid settings data' });
+          return res.status(400).json({ error: 'Invalid settings data' });
         }
 
         await Setting.updateMultiple(settings);
         const updatedSettings = await Setting.findAll();
-        
-        sendJSON(res, 200, { 
+
+        return res.json({
           message: 'Settings updated successfully',
-          settings: updatedSettings 
+          settings: updatedSettings
         });
       } catch (parseError) {
         console.error('Error parsing request body:', parseError);
-        sendJSON(res, 400, { error: 'Invalid JSON in request body' });
+        return res.status(400).json({ error: 'Invalid JSON in request body' });
       }
     });
   } catch (error) {
     console.error('Error updating settings:', error);
-    sendJSON(res, 500, { error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 }
 

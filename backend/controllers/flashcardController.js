@@ -107,19 +107,6 @@ async function saveDeck(req, res) {
   }
 }
 
-async function requireActiveStudent(req, res, next) {
-  const student = await prisma.student.findUnique({
-    where: { id: req.user.userId },
-    select: { status: true, access_tier: true, premium_until: true },
-  });
-  if (!student || student.status !== 'ACTIVE') {
-    return res.status(403).json({ error: 'Student account is unavailable' });
-  }
-  req.hasFlashcardPremium = student.access_tier === 'PREMIUM'
-    && (!student.premium_until || student.premium_until > new Date());
-  return next();
-}
-
 async function listStudentDecks(req, res) {
   const decks = await prisma.flashcardDeck.findMany({
     where: { status: 'PUBLISHED', cards: { some: {} } },
@@ -129,7 +116,7 @@ async function listStudentDecks(req, res) {
   return res.json({
     decks: decks.map((deck) => ({
       ...serializeDeck(deck),
-      locked: deck.access_tier === 'PREMIUM' && !req.hasFlashcardPremium,
+      locked: deck.access_tier === 'PREMIUM' && !req.hasPremiumAccess,
     })),
   });
 }
@@ -137,11 +124,11 @@ async function listStudentDecks(req, res) {
 async function getStudentDeck(req, res) {
   const published = { id: req.params.id, status: 'PUBLISHED', cards: { some: {} } };
   const deck = await prisma.flashcardDeck.findFirst({
-    where: { ...published, ...(!req.hasFlashcardPremium ? { access_tier: 'FREE' } : {}) },
+    where: { ...published, ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}) },
     select: { ...deckSummary, cards: orderedCards },
   });
   if (deck) return res.json({ deck: serializeDeck(deck) });
-  const locked = !req.hasFlashcardPremium && await prisma.flashcardDeck.findFirst({
+  const locked = !req.hasPremiumAccess && await prisma.flashcardDeck.findFirst({
     where: { ...published, access_tier: 'PREMIUM' },
     select: { id: true },
   });
@@ -149,4 +136,4 @@ async function getStudentDeck(req, res) {
   return res.status(404).json({ error: 'Flashcard deck not found' });
 }
 
-module.exports = { getAdminDeck, getStudentDeck, listAdminDecks, listStudentDecks, requireActiveStudent, saveDeck };
+module.exports = { getAdminDeck, getStudentDeck, listAdminDecks, listStudentDecks, saveDeck };

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import LogoMark from './LogoMark';
 import Navbar from './Navbar';
 import useOffcanvas from '../utils/useOffcanvas';
@@ -6,11 +6,6 @@ import useOffcanvas from '../utils/useOffcanvas';
 export default function Header() {
   const [open, setOpen] = useState(false);
   const currentPath = window.location.pathname.replace(/\.html$/, '');
-
-  useEffect(() => {
-    document.documentElement.removeAttribute('data-theme');
-    localStorage.removeItem('theme');
-  }, []);
 
   useOffcanvas({ open, setOpen, panelId: 'primary-navigation', triggerId: 'public-menu-toggle', breakpoint: '(max-width: 700px)' });
 

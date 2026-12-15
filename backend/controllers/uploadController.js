@@ -3,13 +3,8 @@ async function uploadFile(req, res) {
   try {
     const { files } = await parseMultipartFormData(req);
     
-    if (!files || Object.keys(files).length === 0) {
-      res.writeHead(400, {
-        'Content-Type': 'application/json'
-      });
-      return res.end(JSON.stringify({ error: 'No file uploaded' }));
-    }
-    const file = Object.values(files)[0];
+    const file = Object.values(files ?? {})[0];
+    if (!file) return res.status(400).json({ error: 'No file uploaded' });
 
     return res.json({
       success: true,

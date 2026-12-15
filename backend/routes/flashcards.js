@@ -6,7 +6,6 @@ const {
   getStudentDeck,
   listAdminDecks,
   listStudentDecks,
-  requireActiveStudent,
   saveDeck,
 } = require('../controllers/flashcardController');
 
@@ -25,7 +24,7 @@ adminRouter.get('/decks/:id', validateDeckId, getAdminDeck);
 adminRouter.put('/decks/:id', validateDeckId, saveDeck);
 
 const studentRouter = express.Router();
-studentRouter.use(authenticateStudent, requireActiveStudent);
+studentRouter.use(authenticateStudent);
 studentRouter.get('/decks', listStudentDecks);
 studentRouter.get('/decks/:id', validateDeckId, getStudentDeck);
 

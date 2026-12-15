@@ -40,16 +40,6 @@ class Setting {
     return setting ? convertValue(setting) : null;
   }
 
-  static async update(key, value, type = 'string') {
-    const stringValue = type === 'boolean' ? (value ? 'true' : 'false') : String(value);
-    await prisma.setting.upsert({
-      where: { setting_key: key },
-      create: { setting_key: key, setting_value: stringValue, setting_type: type },
-      update: { setting_value: stringValue, setting_type: type }
-    });
-    return this.findByKey(key);
-  }
-
   static async updateMultiple(settingsObj) {
     const operations = Object.entries(settingsObj).map(([key, data]) => {
       const { value, type = 'string' } = data;
