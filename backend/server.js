@@ -5,11 +5,13 @@ const path = require('path');
 const express = require('express');
 
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
+const portalDomain = process.env.VITE_PORTAL_DOMAIN;
 require('dotenv').config({ path: path.resolve(__dirname, '.env'), override: true });
 
 const { handleApiRoutes } = require('./routes');
 const { mountExpressRoutes } = require('./routes/express');
 const { cors } = require('./middleware/cors');
+const { routePortals } = require('./middleware/portals');
 const { securityHeaders } = require('./middleware/securityHeaders');
 const prisma = require('./src/config/database');
 
@@ -20,7 +22,9 @@ const frontendIndex = path.join(frontendDir, 'index.html');
 const uploadsDir = path.resolve(__dirname, 'public/uploads');
 
 app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === 'loopback') app.set('trust proxy', 'loopback');
 app.use(securityHeaders);
+app.use(routePortals(portalDomain, { development: process.env.NODE_ENV !== 'production' }));
 app.use(cors());
 
 mountExpressRoutes(app);
@@ -38,7 +42,7 @@ app.use('/api', (req, res) => {
 });
 
 app.use((req, res) => {
-  if (req.method === 'GET' && fs.existsSync(frontendIndex)) {
+  if ((req.method === 'GET' || req.method === 'HEAD') && fs.existsSync(frontendIndex)) {
     return res.sendFile(frontendIndex);
   }
   return res.status(404).send('Not found');
@@ -56,7 +60,7 @@ async function startServer() {
     await prisma.$queryRaw`SELECT 1`;
     console.log('Database connected successfully.');
 
-    app.listen(port, () => {
+    app.listen({ port: Number(port), host: process.env.HOST }, () => {
       console.log(`Server running at http://localhost:${port}`);
     });
   } catch (error) {

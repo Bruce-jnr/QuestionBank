@@ -1,4 +1,5 @@
 import LogoMark from './LogoMark';
+import { studentUrl } from '../utils/portals';
 
 export default function Footer() {
   return (
@@ -24,7 +25,7 @@ export default function Footer() {
             <a href="/study-guide">Study Guides</a>
             <a href="/question-bank">Question Bank</a>
             <a href="/pricing">Plans</a>
-            <a href="/student-area">Student Area</a>
+            <a href={studentUrl()}>Student Area</a>
           </nav>
 
           <nav className="footer-nav-column" aria-label="Company links">

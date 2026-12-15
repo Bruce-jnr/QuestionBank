@@ -1,31 +1,9 @@
-import { useState } from 'react';
-import ButtonLoader from '../components/ButtonLoader';
 import PublicLayout from '../components/PublicLayout';
-import PasswordResetForm from '../components/PasswordResetForm';
 import GuestQuestionPreview from '../components/GuestQuestionPreview';
-import { studentLogin } from '../services/api';
+import StudentSignInForm from '../components/StudentSignInForm';
+import { portal, studentSignInUrl } from '../utils/portals';
 
 export default function QuestionBankPage() {
-  const [credentials, setCredentials] = useState({ email: '', password: '' });
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [resettingPassword, setResettingPassword] = useState(false);
-
-  async function submit(event) {
-    event.preventDefault();
-    setError('');
-    setLoading(true);
-    try {
-      const data = await studentLogin(credentials);
-      localStorage.setItem('studentToken', data.token);
-      localStorage.setItem('student', JSON.stringify(data.student));
-      window.location.assign('/student-area');
-    } catch (requestError) {
-      setError(requestError.message);
-      setLoading(false);
-    }
-  }
-
   return (
     <PublicLayout>
       <section className="question-bank-hero">
@@ -45,52 +23,16 @@ export default function QuestionBankPage() {
           </dl>
         </div>
         <div className="student-login-card" id="student-login">
-          {resettingPassword ? (
-            <PasswordResetForm accountType="student" onCancel={() => setResettingPassword(false)} />
-          ) : (
-            <form className="stacked-form" onSubmit={submit}>
-              <div>
-                <h2>Sign in to study</h2>
-                <p>Use the account provided by your administrator.</p>
+          {portal === 'public' ? (
+            <>
+              <h2>Sign in to study</h2>
+              <p>Open the Student Area to access your practice sessions, flashcards, and progress.</p>
+              <div className="question-bank-actions">
+                <a className="primary-button" href={studentSignInUrl()}>Open Student Area</a>
               </div>
-              <label>
-                Email address
-                <input
-                  required
-                  autoComplete="username"
-                  name="email"
-                  type="email"
-                  value={credentials.email}
-                  onChange={(event) => setCredentials({ ...credentials, email: event.target.value })}
-                />
-              </label>
-              <label>
-                Password
-                <input
-                  required
-                  autoComplete="current-password"
-                  name="password"
-                  type="password"
-                  value={credentials.password}
-                  onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
-                />
-              </label>
-              {error && <p className="error-text" role="alert">{error}</p>}
-              <button aria-busy={loading} disabled={loading} type="submit">
-                <ButtonLoader loading={loading} loadingText="Signing in…">Open Student Area</ButtonLoader>
-              </button>
-              <button
-                className="text-button"
-                onClick={() => {
-                  setError('');
-                  setResettingPassword(true);
-                }}
-                type="button"
-              >
-                Forgot password?
-              </button>
-              <p className="student-help">Need access? Contact your CBRUCENCLEX administrator.</p>
-            </form>
+            </>
+          ) : (
+            <StudentSignInForm />
           )}
         </div>
       </section>

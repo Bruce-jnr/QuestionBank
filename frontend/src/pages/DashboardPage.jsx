@@ -23,6 +23,7 @@ import {
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
+import { adminSignInUrl, publicUrl } from '../utils/portals';
 
 export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
@@ -52,7 +53,7 @@ export default function DashboardPage() {
     } catch (requestError) {
       setError(requestError.message);
       if (requestError.message.toLowerCase().includes('token'))
-        window.location.assign('/admin');
+        window.location.assign(adminSignInUrl());
     }
   }
 
@@ -84,7 +85,7 @@ export default function DashboardPage() {
       .catch((requestError) => {
         setOverviewError(requestError.message);
         if (requestError.message.toLowerCase().includes('token'))
-          window.location.assign('/admin');
+          window.location.assign(adminSignInUrl());
       })
       .finally(() => setOverviewLoading(false));
   }, []);
@@ -102,7 +103,7 @@ export default function DashboardPage() {
   function logout() {
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
-    window.location.assign('/admin');
+    window.location.assign(adminSignInUrl());
   }
 
   async function createStudent(event) {
@@ -141,7 +142,7 @@ export default function DashboardPage() {
           <button className="offcanvas-close" data-drawer-close onClick={() => setSidebarOpen(false)} type="button" aria-label="Close admin menu">
             <ActionIcon name="close" />
           </button>
-          <a className="dashboard-identity" href="/">
+          <a className="dashboard-identity" href="/dashboard">
             <LogoMark />
             <span>
               <strong>CBRUCENCLEX</strong>
@@ -187,7 +188,7 @@ export default function DashboardPage() {
           </nav>
         </div>
         <div className="dashboard-account">
-          <a href="/blog">View public site</a>
+          <a href={publicUrl('/blog')}>View public site</a>
           <button onClick={logout} type="button">
             Logout
           </button>

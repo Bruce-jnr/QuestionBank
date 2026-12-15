@@ -3,6 +3,7 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import MatrixAnswer from '../components/MatrixAnswer';
+import { studentSignInUrl } from '../utils/portals';
 import {
   finalizeExamSession,
   getExamSession,
@@ -177,8 +178,17 @@ export default function StudySessionPage() {
   }, []);
 
   useEffect(() => {
-    if (!sessionId || !localStorage.getItem('studentToken')) {
-      window.location.assign('/question-bank');
+    if (!sessionId) {
+      window.location.replace('/student-area');
+      return;
+    }
+    function signInAgain() {
+      localStorage.removeItem('studentToken');
+      localStorage.removeItem('student');
+      window.location.replace(studentSignInUrl(window.location.pathname + window.location.search));
+    }
+    if (!localStorage.getItem('studentToken')) {
+      signInAgain();
       return;
     }
     getExamSession(sessionId)
@@ -187,7 +197,10 @@ export default function StudySessionPage() {
         setSelected(data.session.questions[0]?.answer?.selected || []);
         setFeedback(questionFeedback(data.session.questions[0]));
       })
-      .catch((requestError) => setError(requestError.message));
+      .catch((requestError) => {
+        if ([401, 403].includes(requestError.status)) signInAgain();
+        else setError(requestError.message);
+      });
   }, [sessionId]);
 
   const currentQuestion = session?.questions[currentIndex];

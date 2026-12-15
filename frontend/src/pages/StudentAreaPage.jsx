@@ -15,6 +15,7 @@ import {
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
+import { publicUrl, studentSignInUrl } from '../utils/portals';
 
 const questionTypes = [
   ['', 'All question types'],
@@ -97,8 +98,9 @@ export default function StudentAreaPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
+    const returnTo = window.location.pathname + window.location.search + window.location.hash;
     if (!localStorage.getItem('studentToken')) {
-      window.location.assign('/question-bank');
+      window.location.replace(studentSignInUrl(returnTo));
       return;
     }
 
@@ -124,10 +126,14 @@ export default function StudentAreaPage() {
           localStorage.setItem('student', JSON.stringify(sessionData.student));
         },
       )
-      .catch(() => {
+      .catch((failure) => {
+        if (![401, 403].includes(failure.status)) {
+          setError(failure.message);
+          return;
+        }
         localStorage.removeItem('studentToken');
         localStorage.removeItem('student');
-        window.location.assign('/question-bank');
+        window.location.replace(studentSignInUrl(returnTo));
       });
   }, [showingFlashcards, showingStudyGuides]);
 
@@ -176,7 +182,7 @@ export default function StudentAreaPage() {
   function signOut() {
     localStorage.removeItem('studentToken');
     localStorage.removeItem('student');
-    window.location.assign('/question-bank');
+    window.location.assign(studentSignInUrl());
   }
 
   const initials = (student?.name || 'Student')
@@ -226,7 +232,7 @@ export default function StudentAreaPage() {
           >
             <ActionIcon name="close" />
           </button>
-          <a className="student-brand" href="/">
+          <a className="student-brand" href="/student-area">
             <LogoMark />
             <span>
               <strong>CBRUCENCLEX</strong>
@@ -328,6 +334,7 @@ export default function StudentAreaPage() {
             </div>
           </div>
         </div>
+        {error && (showingFlashcards || showingStudyGuides) && <p className="student-error" role="alert">{error}</p>}
         {showingFlashcards ? (
           <FlashcardStudyPanel />
         ) : showingStudyGuides ? (
@@ -363,7 +370,7 @@ export default function StudentAreaPage() {
                     continue through your recommended categories.
                   </p>
                 </div>
-                <a href="/diagnostic">View assessment</a>
+                <a href={publicUrl('/diagnostic')}>View assessment</a>
               </section>
             )}
             <section className="study-builder" id="study">

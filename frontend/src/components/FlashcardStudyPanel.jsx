@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getStudentFlashcardDeck, getStudentFlashcardDecks } from '../services/api';
 import ButtonLoader from './ButtonLoader';
+import { publicUrl } from '../utils/portals';
 import './Flashcards.css';
 
 export default function FlashcardStudyPanel() {
@@ -83,7 +84,7 @@ export default function FlashcardStudyPanel() {
               </div>
               <div className="flashcard-row-actions">
                 <span className="flashcard-tier">{item.accessTier === 'PREMIUM' ? 'Premium' : 'Free'}</span>
-                {item.locked ? <a className="flashcard-button" href="/pricing">View plans</a> : (
+                {item.locked ? <a className="flashcard-button" href={publicUrl('/pricing')}>View plans</a> : (
                   <button aria-label={`Review ${item.title}`} className="flashcard-button is-primary" disabled={Boolean(pending)} onClick={() => startReview(item.id)} type="button">
                     <ButtonLoader loading={pending === item.id} loadingText="Opening…">Review deck</ButtonLoader>
                   </button>

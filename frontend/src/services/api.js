@@ -14,7 +14,7 @@ async function request(path, options = {}) {
   const data = await response.json().catch(() => ({}))
 
   if (!response.ok) {
-    throw new Error(data.error || `Request failed with status ${response.status}`)
+    throw Object.assign(new Error(data.error || `Request failed with status ${response.status}`), { status: response.status })
   }
 
   return data

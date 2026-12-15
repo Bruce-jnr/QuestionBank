@@ -3,6 +3,7 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import PasswordResetForm from '../components/PasswordResetForm';
 import { login, verifySession } from '../services/api';
+import { publicUrl } from '../utils/portals';
 
 export default function AdminPage() {
   const [credentials, setCredentials] = useState({
@@ -37,7 +38,7 @@ export default function AdminPage() {
 
   return (
     <div className="auth-page">
-      <a className="brand" href="/">
+      <a className="brand" href={publicUrl()}>
         <LogoMark />
         <span>CBRUCENCLEX</span>
       </a>

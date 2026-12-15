@@ -3,6 +3,7 @@ import PageHero from '../components/PageHero';
 import PublicLayout from '../components/PublicLayout';
 import ActionIcon from '../components/ActionIcon';
 import { getStudyGuide } from '../services/api';
+import { studentUrl } from '../utils/portals';
 
 const quickStart = [
   [
@@ -170,7 +171,7 @@ export function StudyGuideContent({ embedded = false }) {
                       <a
                         aria-label={`Practice ${topic.name}`}
                         className="topic-card-link"
-                        href={`/student-area?topic=${encodeURIComponent(topic.name)}`}
+                        href={studentUrl(`/student-area?topic=${encodeURIComponent(topic.name)}`)}
                       />
                       <div
                         className="topic-card-visual"

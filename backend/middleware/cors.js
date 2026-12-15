@@ -14,7 +14,7 @@ function cors(options = {}) {
   return function corsMiddleware(req, res, next) {
     const origin = req.headers.origin;
 
-    if (origin && !allowedOrigins.has(origin)) {
+    if (origin && origin !== req.portalOrigin && !allowedOrigins.has(origin)) {
       return res.status(403).json({ error: 'Origin is not allowed by CORS' });
     }
 

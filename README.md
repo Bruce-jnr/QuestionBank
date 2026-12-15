@@ -8,7 +8,7 @@ CBRUCENCLEX is an NCLEX preparation platform with a React student experience and
 - Node.js and Express
 - PostgreSQL with Prisma ORM
 - Resend transactional email
-- PM2 and Nginx-ready production deployment
+- Railway or VPS deployment
 
 ## Project structure
 
@@ -171,9 +171,11 @@ npm run build
 npm --prefix backend test
 ```
 
-The backend test command is configured, although the repository currently has no automated backend test suites.
+The backend tests cover portal routing, API separation, and origin handling.
 
 ## Production deployment
+
+For Railway, follow the [Railway deployment guide](RAILWAY_DEPLOYMENT.md) for the app, PostgreSQL, and custom domains. The PM2 and Nginx instructions below apply to VPS deployments.
 
 From the project root on the VPS:
 
@@ -190,43 +192,54 @@ pm2 save
 
 The backend verifies PostgreSQL during startup and logs `Database connected successfully.` before accepting requests.
 
-### Nginx example
+### Public site, admin, and student subdomains
+
+One React build, Express process, and PostgreSQL database serve all three sites. The public site stays at `cbrucenclex.com` (including the guest Question Bank). Admins sign in at `admin.cbrucenclex.com` and students sign in at `student.cbrucenclex.com`.
+
+Set these in the **repository root** `.env` before building and restarting:
+
+```env
+VITE_PORTAL_DOMAIN=cbrucenclex.com
+NODE_ENV=production
+HOST=127.0.0.1
+TRUST_PROXY=loopback
+```
+
+`VITE_PORTAL_DOMAIN` is the public hostname without a scheme, port, path, or `www`. Express reads it at startup and Vite embeds it at build time. Leave it blank for single-host mode. To test subdomains locally, set it to `localhost`, run `npm run dev`, and open `http://localhost:5173`, `http://admin.localhost:5173`, or `http://student.localhost:5173`.
+
+1. Point the `admin` and `student` DNS records to the current VPS. Add IPv6 records only if the VPS and Nginx serve IPv6.
+2. Configure Nginx to proxy pages, files, and API requests to Express, preserving the hostname. Keep the existing public HTTPS configuration and replace its application `location /` with the proxy location below. For the new subdomains, add this HTTP server block:
 
 ```nginx
 server {
     listen 80;
-    server_name cbrucenclex.com www.cbrucenclex.com;
-
-    root /var/www/cbrucenclex/frontend/dist;
-    index index.html;
+    server_name admin.cbrucenclex.com student.cbrucenclex.com;
+    client_max_body_size 6m;
 
     location / {
-        try_files $uri $uri/ /index.html;
-    }
-
-    location /api/ {
         proxy_pass http://127.0.0.1:3000;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-    }
-
-    location /uploads/ {
-        proxy_pass http://127.0.0.1:3000;
-        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 }
 ```
 
-Enable HTTPS and use production values such as:
+Remove redundant public `/api/` and `/uploads/` proxy locations or update them to use the same headers. When trusting the loopback proxy, it must overwrite `X-Forwarded-For` with the client address. Run `sudo nginx -t` and `sudo systemctl reload nginx`.
 
-```env
-NODE_ENV=production
-CORS_ORIGINS=https://cbrucenclex.com,https://www.cbrucenclex.com
+3. Once DNS resolves and port 80 is reachable, install HTTPS certificates. With the Certbot Nginx plugin installed:
+
+```bash
+sudo certbot --nginx --redirect -d admin.cbrucenclex.com -d student.cbrucenclex.com
 ```
+
+4. Run `npm run build` and restart the existing PM2 process from the same account that owns it. The deploy workflow uses the process name `QuestionBank`.
+
+Each site calls its own same-origin `/api` URLs. The portal origins do not need to be added to `CORS_ORIGINS`. Existing `/admin`, `/dashboard`, `/student-area`, and `/study-session` bookmarks redirect, with query strings preserved. Users sign in once on the new host because browser storage is scoped to its origin.
+
+See [Nginx proxy headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) and the [Certbot user guide](https://eff-certbot.readthedocs.io/en/stable/using.html).
 
 Uploaded files in `backend/public/uploads/` are application data. Preserve and back up this directory across deployments.
 

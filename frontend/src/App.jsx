@@ -8,29 +8,27 @@ import DiagnosticPage from './pages/DiagnosticPage';
 import HomePage from './pages/HomePage';
 import QuestionBankPage from './pages/QuestionBankPage';
 import StudentAreaPage from './pages/StudentAreaPage';
+import StudentSignInPage from './pages/StudentSignInPage';
 import StudySessionPage from './pages/StudySessionPage';
 import StudyGuidePage from './pages/StudyGuidePage';
 import FaqPage from './pages/FaqPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import PricingPage from './pages/PricingPage';
 import NotFoundPage from './pages/NotFoundPage';
+import { portal } from './utils/portals';
 import './App.css';
 
-const routes = {
+const publicRoutes = {
   '/': HomePage,
   '/index': HomePage,
   '/study-guide': StudyGuidePage,
   '/studyguide': StudyGuidePage,
   '/question-bank': QuestionBankPage,
-  '/student-area': StudentAreaPage,
-  '/study-session': StudySessionPage,
   '/blog': BlogPage,
   '/bloglisting': BlogPage,
   '/post': ArticlePage,
   '/about': AboutPage,
   '/contact': ContactPage,
-  '/admin': AdminPage,
-  '/dashboard': DashboardPage,
   '/diagnostic': DiagnosticPage,
   '/faq': FaqPage,
   '/privacy': PrivacyPolicyPage,
@@ -38,8 +36,13 @@ const routes = {
   '/pricing': PricingPage,
 };
 
+const adminRoutes = { '/': AdminPage, '/dashboard': DashboardPage };
+const studentRoutes = { '/': StudentSignInPage, '/student-area': StudentAreaPage, '/study-session': StudySessionPage };
+const localRoutes = { ...publicRoutes, '/admin': AdminPage, '/dashboard': DashboardPage, '/student-area': StudentAreaPage, '/study-session': StudySessionPage };
+
 export default function App() {
-  const path = window.location.pathname.replace(/\.html$/, '');
-  const Page = routes[path] || NotFoundPage;
+  const path = window.location.pathname.replace(/\/+$/, '').replace(/\.html$/, '') || '/';
+  const routes = { public: publicRoutes, admin: adminRoutes, student: studentRoutes }[portal] || localRoutes;
+  const Page = Object.hasOwn(routes, path) ? routes[path] : NotFoundPage;
   return <Page />;
 }

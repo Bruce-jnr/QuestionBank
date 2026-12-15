@@ -1,3 +1,5 @@
+import { portal, studentUrl } from '../utils/portals';
+
 function getReadiness(score) {
   if (score >= 75)
     return [
@@ -66,7 +68,11 @@ export default function DiagnosticResults({
           <h1>{readiness}</h1>
           <p>{message}</p>
           <div className="result-actions">
-            <a href="/question-bank">Continue to Question Bank</a>
+            <a href={portal === 'public'
+              ? studentUrl(`/student-area?${new URLSearchParams({ topic: focusTopics[0].category })}`)
+              : '/question-bank'}>
+              {portal === 'public' ? 'Practice your focus topic' : 'Continue to Question Bank'}
+            </a>
             <button onClick={onRestart} type="button">
               Retake Assessment
             </button>
