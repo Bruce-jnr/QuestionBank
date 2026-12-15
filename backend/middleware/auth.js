@@ -1,40 +1,43 @@
+const prisma = require('../src/config/database');
 const { verifyToken } = require('../src/config/auth');
-function authenticateToken(req, res, next) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
 
-  if (!token) {
-    return res.status(401).json({ error: 'Access token required' });
-  }
+function authenticate(role) {
+  const student = role === 'student';
+  return async function authenticateSession(req, res, next) {
+    const token = req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1];
+    if (!token) return res.status(401).json({ error: 'Access token required' });
 
-  const decoded = verifyToken(token);
-  if (!decoded || decoded.role !== 'admin') {
-    return res.status(403).json({ error: 'Invalid or expired administrator token' });
-  }
+    const decoded = verifyToken(token);
+    if (decoded?.role !== role || !Number.isSafeInteger(decoded.sessionVersion)) {
+      return res.status(403).json({ error: 'Invalid or expired token' });
+    }
 
-  req.user = decoded;
-  next();
-}
-
-function authenticateStudent(req, res, next) {
-  const authHeader = req.headers.authorization;
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    return res.status(401).json({ error: 'Student access token required' });
-  }
-
-  const decoded = verifyToken(token);
-  if (!decoded || decoded.role !== 'student') {
-    return res.status(403).json({ error: 'Invalid or expired student token' });
-  }
-
-  req.user = decoded;
-  next();
+    try {
+      const account = student
+        ? await prisma.student.findUnique({
+          where: { id: decoded.userId },
+          select: { session_version: true, status: true },
+        })
+        : await prisma.admin.findUnique({
+          where: { id: decoded.userId },
+          select: { session_version: true },
+        });
+      if (!account || account.session_version !== decoded.sessionVersion || (student && account.status !== 'ACTIVE')) {
+        return res.status(403).json({ error: 'Invalid or expired token' });
+      }
+      const { sessionVersion, ...user } = decoded;
+      req.user = user;
+      req.sessionVersion = sessionVersion;
+    } catch (error) {
+      console.error('Session verification error:', error);
+      return res.status(500).json({ error: 'Unable to verify session' });
+    }
+    return next();
+  };
 }
 
 module.exports = {
-  authenticateToken,
-  authenticateStudent
+  authenticateToken: authenticate('admin'),
+  authenticateStudent: authenticate('student'),
 };
 

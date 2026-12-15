@@ -1,22 +1,26 @@
 const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
-const { hashPassword } = require('../src/config/auth');
+const { hashPassword, newPasswordSchema } = require('../src/config/auth');
 const { sendEmail } = require('./emailService');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
-const requestSchema = z.object({ email: z.string().trim().email().max(255) });
+const emailSchema = z.string().trim().email().max(255).transform((email) => email.toLowerCase());
+const codeSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit code');
+const requestSchema = z.object({ email: emailSchema });
 const resetSchema = z.object({
-  email: z.string().trim().email().max(255),
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit code'),
-  password: z.string().min(8).max(128),
+  email: emailSchema,
+  code: codeSchema,
+  password: newPasswordSchema,
 });
+const invalidCode = 'This code is invalid or has expired';
+class StaleChallenge extends Error {}
 
-function codeHash(code, email, accountType) {
+function codeHash(code, { account_type, account_id, session_version, email }) {
   return crypto
     .createHmac('sha256', process.env.JWT_SECRET)
-    .update(`${accountType}:${email}:${code}`)
+    .update(JSON.stringify([account_type, account_id, session_version, email, code]))
     .digest('hex');
 }
 
@@ -27,40 +31,81 @@ function safeEqual(first, second) {
 }
 
 async function findAccount(accountType, email) {
+  const select = { id: true, session_version: true };
   if (accountType === 'student') {
-    return prisma.student.findUnique({ where: { email } });
+    return prisma.student.findFirst({ where: { email, status: 'ACTIVE' }, select });
   }
-  return prisma.admin.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } });
+  const admins = await prisma.admin.findMany({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select,
+    take: 2,
+  });
+  return admins.length === 1 ? admins[0] : null;
+}
+
+async function issueChallenge(accountType, account, email) {
+  const code = crypto.randomInt(0, 1000000).toString().padStart(6, '0');
+  const scope = { account_type: accountType, account_id: String(account.id) };
+  const data = { ...scope, email, session_version: account.session_version };
+  const now = new Date();
+
+  await prisma.$transaction([
+    prisma.passwordResetOtp.updateMany({
+      where: { ...scope, session_version: account.session_version, used_at: null },
+      data: { used_at: now },
+    }),
+    prisma.passwordResetOtp.create({
+      data: { ...data, code_hash: codeHash(code, data), expires_at: new Date(now.getTime() + OTP_LIFETIME_MS) },
+    }),
+  ], { isolationLevel: 'Serializable' });
+  return code;
+}
+
+function eligibleChallenge(id) {
+  return { id, used_at: null, expires_at: { gt: new Date() }, attempts: { lt: MAX_OTP_ATTEMPTS } };
+}
+
+async function checkChallenge(accountType, account, email, code) {
+  const otp = await prisma.passwordResetOtp.findFirst({
+    where: {
+      account_type: accountType, account_id: String(account.id),
+      session_version: account.session_version, email,
+    },
+    orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
+  });
+  if (!otp || otp.used_at || otp.expires_at <= new Date()) return { status: 400, error: invalidCode };
+  if (otp.attempts >= MAX_OTP_ATTEMPTS) {
+    return { status: 429, error: 'Too many incorrect attempts. Request a new code.' };
+  }
+  if (!safeEqual(codeHash(code, otp), otp.code_hash)) {
+    await prisma.passwordResetOtp.updateMany({
+      where: eligibleChallenge(otp.id),
+      data: { attempts: { increment: 1 } },
+    });
+    return { status: 400, error: invalidCode };
+  }
+  return { otp };
+}
+
+async function consumeChallenge(tx, otp) {
+  const claimed = await tx.passwordResetOtp.updateMany({
+    where: eligibleChallenge(otp.id),
+    data: { used_at: new Date() },
+  });
+  if (claimed.count !== 1) throw new StaleChallenge(invalidCode);
 }
 
 async function requestPasswordReset(accountType, req, res) {
   const result = requestSchema.safeParse(req.body);
   if (!result.success) return res.status(400).json({ error: 'Enter a valid email address' });
-  const email = result.data.email.toLowerCase();
+  const { email } = result.data;
   const neutralResponse = { message: 'If an account matches that email, a reset code has been sent.' };
 
   try {
     const account = await findAccount(accountType, email);
-    if (!account || (accountType === 'student' && account.status !== 'ACTIVE')) {
-      return res.json(neutralResponse);
-    }
+    if (!account) return res.json(neutralResponse);
 
-    const code = crypto.randomInt(100000, 1000000).toString();
-    const expiresAt = new Date(Date.now() + OTP_LIFETIME_MS);
-    await prisma.$transaction([
-      prisma.passwordResetOtp.updateMany({
-        where: { account_type: accountType, email, used_at: null },
-        data: { used_at: new Date() },
-      }),
-      prisma.passwordResetOtp.create({
-        data: {
-          account_type: accountType,
-          email,
-          code_hash: codeHash(code, email, accountType),
-          expires_at: expiresAt,
-        },
-      }),
-    ]);
+    const code = await issueChallenge(accountType, account, email);
 
     await sendEmail({
       to: email,
@@ -70,48 +115,40 @@ async function requestPasswordReset(accountType, req, res) {
     });
     return res.json(neutralResponse);
   } catch (error) {
-    console.error(`${accountType} password reset request error:`, error.message);
-    return res.status(500).json({ error: 'Unable to send a reset code right now' });
+    if (error.code !== 'P2034') console.error(`${accountType} password reset request failed`, error.code || error.statusCode);
+    return res.json(neutralResponse);
   }
 }
 
 async function completePasswordReset(accountType, req, res) {
   const result = resetSchema.safeParse(req.body);
   if (!result.success) return res.status(400).json({ error: result.error.issues[0]?.message || 'Invalid reset details' });
-  const email = result.data.email.toLowerCase();
+  const { email, code } = result.data;
 
   try {
-    const otp = await prisma.passwordResetOtp.findFirst({
-      where: { account_type: accountType, email, used_at: null },
-      orderBy: { created_at: 'desc' },
-    });
-    if (!otp || otp.expires_at <= new Date()) {
-      return res.status(400).json({ error: 'This reset code is invalid or has expired' });
-    }
-    if (otp.attempts >= MAX_OTP_ATTEMPTS) {
-      return res.status(429).json({ error: 'Too many incorrect attempts. Request a new code.' });
-    }
-
-    const submittedHash = codeHash(result.data.code, email, accountType);
-    if (!safeEqual(submittedHash, otp.code_hash)) {
-      await prisma.passwordResetOtp.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
-      return res.status(400).json({ error: 'This reset code is invalid or has expired' });
-    }
-
     const account = await findAccount(accountType, email);
-    if (!account) return res.status(400).json({ error: 'This reset code is invalid or has expired' });
+    if (!account) return res.status(400).json({ error: invalidCode });
+    const challenge = await checkChallenge(accountType, account, email, code);
+    if (challenge.error) return res.status(challenge.status).json({ error: challenge.error });
     const password = await hashPassword(result.data.password);
-    await prisma.$transaction([
-      accountType === 'student'
-        ? prisma.student.update({ where: { id: account.id }, data: { password, must_change_password: false } })
-        : prisma.admin.update({ where: { id: account.id }, data: { password } }),
-      prisma.passwordResetOtp.update({ where: { id: otp.id }, data: { used_at: new Date() } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await consumeChallenge(tx, challenge.otp);
+      const where = { id: account.id, session_version: account.session_version };
+      const data = { password, session_version: { increment: 1 } };
+      const updated = accountType === 'student'
+        ? await tx.student.updateMany({ where: { ...where, email, status: 'ACTIVE' }, data: { ...data, must_change_password: false } })
+        : await tx.admin.updateMany({ where: { ...where, email: { equals: email, mode: 'insensitive' } }, data });
+      if (updated.count !== 1) throw new StaleChallenge(invalidCode);
+    });
     return res.json({ message: 'Your password has been reset. You can now sign in.' });
   } catch (error) {
+    if (error instanceof StaleChallenge) return res.status(400).json({ error: invalidCode });
     console.error(`${accountType} password reset error:`, error.message);
     return res.status(500).json({ error: 'Unable to reset your password right now' });
   }
 }
 
-module.exports = { completePasswordReset, requestPasswordReset };
+module.exports = {
+  checkChallenge, codeSchema, completePasswordReset, consumeChallenge, emailSchema,
+  issueChallenge, requestPasswordReset, StaleChallenge,
+};

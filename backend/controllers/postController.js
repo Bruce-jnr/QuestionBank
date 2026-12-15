@@ -1,5 +1,4 @@
 const Post = require('../models/Post');
-const { authenticateToken } = require('../middleware/auth');
 function parseBody(req) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -66,19 +65,6 @@ async function getPost(req, res) {
 }
 async function createPost(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const { verifyToken } = require('../src/config/auth');
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const body = await parseBody(req);
     const { title, content, excerpt, category, featured_image, status, featured } = body;
 
@@ -100,7 +86,7 @@ async function createPost(req, res) {
       content: content || '',
       excerpt: excerpt || '',
       category: category || null,
-      author_id: decoded.userId,
+      author_id: req.user.userId,
       featured_image: featured_image || null,
       status: status || 'draft',
       featured: featured || false
@@ -119,19 +105,6 @@ async function createPost(req, res) {
 }
 async function updatePost(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const { verifyToken } = require('../src/config/auth');
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathParts = url.pathname.split('/');
     const id = parseInt(pathParts[pathParts.length - 1]);
@@ -167,19 +140,6 @@ async function updatePost(req, res) {
 }
 async function deletePost(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const { verifyToken } = require('../src/config/auth');
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathParts = url.pathname.split('/');
     const id = parseInt(pathParts[pathParts.length - 1]);

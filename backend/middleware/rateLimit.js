@@ -1,7 +1,13 @@
+const { isIP } = require('node:net');
+
 const DEFAULT_WINDOW_MS = 15 * 60 * 1000;
 const DEFAULT_MAX_ATTEMPTS = 5;
 
 function clientAddress(req) {
+  if (process.env.TRUST_RAILWAY_EDGE === 'true') {
+    const edgeAddress = req.headers['x-real-ip'];
+    if (typeof edgeAddress === 'string' && isIP(edgeAddress)) return edgeAddress;
+  }
   return (
     req.ip ||
     req.socket?.remoteAddress ||

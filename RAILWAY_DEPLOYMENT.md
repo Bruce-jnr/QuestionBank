@@ -19,6 +19,7 @@ DATABASE_URL=${{Postgres.DATABASE_URL}}
 NODE_ENV=production
 HOST=0.0.0.0
 PORT=3000
+TRUST_RAILWAY_EDGE=true
 VITE_PORTAL_DOMAIN=cbrucenclex.com
 RAILPACK_NODE_VERSION=24
 RAILPACK_PRUNE_DEPS=false
@@ -30,7 +31,9 @@ ADMIN_EMAIL=admin@cbrucenclex.com
 
 Generate the JWT secret locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep secrets in Railway Variables. The `VITE_` domain variable is public and is embedded in the frontend build. Use the bare domain, with no protocol, `www`, or trailing slash. Leave `TRUST_PROXY` unset for this setup. Each site calls its own `/api`, so the portal domains do not need `CORS_ORIGINS` entries. [Railway variables](https://docs.railway.com/variables) · [PostgreSQL connections](https://docs.railway.com/databases/postgresql)
 
-For password reset and the contact form, add `RESEND_KEY`, `RESEND_FROM_EMAIL` using an address on your verified sending domain, and `CONTACT_EMAIL`. For question-image uploads, add `AWS_REGION`, `AWS_S3_BUCKET_NAME`, and `AWS_MEDIA_BASE_URL`, along with credentials authorized to upload to the configured S3 prefix. The default prefix is `question-images`. Credential variables supported by the AWS SDK include `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` for temporary credentials. Keep the existing media URL reachable if you are migrating question images.
+Enable `TRUST_RAILWAY_EDGE=true` when public requests go through Railway's HTTP ingress and you trust every workload that can reach the app on the private network. The rate limiter uses Railway's edge-set `X-Real-IP` in this mode. Leave the flag unset if the app is exposed through a TCP proxy or untrusted services can reach its listener. [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
+
+For password reset, administrator recovery email verification, and the contact form, add `RESEND_KEY`, `RESEND_FROM_EMAIL` using an address on your verified sending domain, and `CONTACT_EMAIL`. For question-image uploads, add `AWS_REGION`, `AWS_S3_BUCKET_NAME`, and `AWS_MEDIA_BASE_URL`, along with credentials authorized to upload to the configured S3 prefix. The default prefix is `question-images`. Credential variables supported by the AWS SDK include `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` for temporary credentials. Keep the existing media URL reachable if you are migrating question images.
 
 ## 3. Configure the build and database setup
 
@@ -44,6 +47,8 @@ For password reset and the contact form, add `RESEND_KEY`, `RESEND_FROM_EMAIL` u
 The backend package’s `postinstall` generates Prisma Client. The frontend build writes to `frontend/dist`, and the start command serves it from Express. Keeping the development dependencies in the image lets pre-deploy use the Prisma CLI. The project currently uses `db push` because it has no committed Prisma migration history. Run schema changes against a backup or staging database first, and investigate any data-loss warning before proceeding. Pre-deploy runs on Railway’s private network, where it can reach PostgreSQL. [Railpack Node settings](https://railpack.com/languages/node) · [Railway pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command)
 
 Leave **Healthcheck Path** blank with the current code. Express checks the database before listening, but the app has no dedicated health route and the configured portal host allowlist rejects Railway’s health-check hostname. [Railway health checks](https://docs.railway.com/deployments/healthchecks)
+
+Apply the Prisma schema before starting this version. The pre-deploy command adds session versions and reset-code account bindings. Existing users will sign in again, and any previously requested reset codes must be requested again.
 
 ## 4. Initialize or transfer your data
 

@@ -332,7 +332,10 @@ async function getPerformance(req, res) {
   try {
     const [answers, completedSessions] = await Promise.all([
       prisma.userAnswer.findMany({
-        where: { student_id: req.user.userId },
+        where: {
+          student_id: req.user.userId,
+          exam_session: { OR: [{ mode: 'PRACTICE' }, { is_completed: true }] },
+        },
         select: { points_earned: true, points_possible: true, time_spent_sec: true, question: { select: { client_need: true } } },
       }),
       prisma.examSession.count({

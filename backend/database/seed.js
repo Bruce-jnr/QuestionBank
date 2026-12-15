@@ -7,7 +7,7 @@ require('dotenv').config({
 });
 
 const prisma = require('../src/config/database');
-const { hashPassword } = require('../src/config/auth');
+const { hashPassword, newPasswordSchema } = require('../src/config/auth');
 
 const categories = [
   {
@@ -180,7 +180,7 @@ async function seedDatabase() {
     if (!adminEmail) {
       throw new Error('ADMIN_EMAIL or CONTACT_EMAIL is required in .env');
     }
-    const hashedPassword = await hashPassword(adminPassword);
+    const hashedPassword = await hashPassword(newPasswordSchema.parse(adminPassword));
 
     const admin = await prisma.admin.upsert({
       where: { username: adminUsername },
@@ -189,7 +189,7 @@ async function seedDatabase() {
         password: hashedPassword,
         email: adminEmail,
       },
-      update: { password: hashedPassword, email: adminEmail },
+      update: { password: hashedPassword, email: adminEmail, session_version: { increment: 1 } },
     });
 
     for (const category of categories) {

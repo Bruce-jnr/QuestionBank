@@ -4,7 +4,7 @@ class Admin {
   static async findByUsername(username) {
     return prisma.admin.findUnique({
       where: { username },
-      select: { id: true, username: true, password: true, email: true }
+      select: { id: true, username: true, password: true, email: true, session_version: true }
     });
   }
 
@@ -23,19 +23,6 @@ class Admin {
     return admin.id;
   }
 
-  static async updatePassword(id, hashedPassword) {
-    await prisma.admin.update({
-      where: { id: Number(id) },
-      data: { password: hashedPassword }
-    });
-  }
-
-  static async updateEmail(id, email) {
-    await prisma.admin.update({
-      where: { id: Number(id) },
-      data: { email }
-    });
-  }
 }
 
 module.exports = Admin;

@@ -19,10 +19,7 @@ async function getPostComments(req, res) {
       return sendJSON(res, 404, { error: 'Post not found' });
     }
 
-    const comments = await Comment.findByPostId(postId, { 
-      includeReplies: true, 
-      status: 'approved' 
-    });
+    const comments = await Comment.findPublicByPostId(postId);
     const commentMap = new Map();
     const rootComments = [];
     comments.forEach(comment => {
@@ -122,14 +119,10 @@ async function upvoteComment(req, res) {
       return sendJSON(res, 400, { error: 'Invalid comment ID' });
     }
 
-    const comment = await Comment.findById(commentId);
-    if (!comment || comment.status !== 'approved') {
-      return sendJSON(res, 404, { error: 'Comment not found' });
-    }
-
     const updatedComment = await Comment.upvote(commentId);
     sendJSON(res, 200, { comment: updatedComment });
   } catch (error) {
+    if (error.code === 'P2025') return sendJSON(res, 404, { error: 'Comment not found' });
     console.error('Error upvoting comment:', error);
     sendJSON(res, 500, { error: 'Internal server error' });
   }

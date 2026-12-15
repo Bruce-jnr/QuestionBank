@@ -11,6 +11,7 @@ const contactRoutes = require('./contact');
 const guestQuestionRoutes = require('./guestQuestions');
 const { adminRouter: adminFlashcardRoutes, studentRouter: studentFlashcardRoutes } = require('./flashcards');
 const { publicRouter: publicStudyRoutes, adminRouter: adminStudyRoutes } = require('./studyContent');
+const profileRoutes = require('./adminProfile');
 
 function mountExpressRoutes(app) {
   const json = express.json({ limit: '2mb' });
@@ -23,6 +24,7 @@ function mountExpressRoutes(app) {
   app.use('/api/public/question-preview', json, guestQuestionRoutes);
   app.use('/api/public/study-guide', json, publicStudyRoutes);
   app.use('/api/study-content', json, adminStudyRoutes);
+  app.use('/api/settings/profile', json, profileRoutes);
   app.use('/api/students', json, studentRoutes);
   app.use('/api/questions', json, questionRoutes);
   app.use('/api/exam-sessions', json, examRoutes);

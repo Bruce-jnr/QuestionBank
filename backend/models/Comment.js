@@ -1,5 +1,16 @@
 const prisma = require('../src/config/database');
 
+const publicFields = {
+  id: true,
+  post_id: true,
+  parent_id: true,
+  author_name: true,
+  content: true,
+  status: true,
+  upvotes: true,
+  created_at: true,
+};
+
 function normalizeComment(comment) {
   if (!comment) {
     return null;
@@ -13,18 +24,10 @@ function normalizeComment(comment) {
 }
 
 class Comment {
-  static async findByPostId(postId, options = {}) {
-    const { includeReplies = true, status = 'approved' } = options;
-    const where = { post_id: Number(postId) };
-    if (status) {
-      where.status = status;
-    }
-    if (!includeReplies) {
-      where.parent_id = null;
-    }
-
+  static async findPublicByPostId(postId) {
     return prisma.comment.findMany({
-      where,
+      where: { post_id: Number(postId), status: 'approved', post: { status: 'published' } },
+      select: publicFields,
       orderBy: { created_at: 'asc' }
     });
   }
@@ -77,7 +80,8 @@ class Comment {
         author_email: author_email || null,
         content,
         status: 'pending'
-      }
+      },
+      select: publicFields,
     });
   }
 
@@ -107,8 +111,9 @@ class Comment {
 
   static async upvote(id) {
     return prisma.comment.update({
-      where: { id: Number(id) },
-      data: { upvotes: { increment: 1 } }
+      where: { id: Number(id), status: 'approved', post: { status: 'published' } },
+      data: { upvotes: { increment: 1 } },
+      select: publicFields,
     });
   }
 }

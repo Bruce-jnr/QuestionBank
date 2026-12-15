@@ -1,6 +1,5 @@
 const prisma = require('../src/config/database');
 const Category = require('../models/Category');
-const { verifyToken } = require('../src/config/auth');
 function sendJSON(res, statusCode, data) {
   res.writeHead(statusCode, {
     'Content-Type': 'application/json'
@@ -27,7 +26,24 @@ async function getCategories(req, res) {
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     const type = url.searchParams.get('type') === 'STUDY' ? 'STUDY' : 'BLOG';
-    const [categories, groups] = await Promise.all([Category.findAll(type), prisma.post.groupBy({
+    if (type === 'STUDY') {
+      const categories = await prisma.category.findMany({
+        where: {
+          type,
+          is_published: true,
+          OR: [{ domain_id: null }, { domain: { is_published: true } }],
+        },
+        select: { id: true, name: true, slug: true, distribution: true, client_need: true },
+        orderBy: [{ display_order: 'asc' }, { name: 'asc' }],
+      });
+      return sendJSON(res, 200, { categories });
+    }
+
+    const [categories, groups] = await Promise.all([prisma.category.findMany({
+      where: { type, is_published: true },
+      select: { id: true, name: true, slug: true, description: true },
+      orderBy: { name: 'asc' },
+    }), prisma.post.groupBy({
       by: ['category'],
       where: {
         status: 'published',
@@ -54,18 +70,6 @@ async function getCategories(req, res) {
 }
 async function getAllCategories(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const requestedType = url.searchParams.get('type');
     const categories = await Category.findAll(['BLOG', 'STUDY'].includes(requestedType) ? requestedType : null);
@@ -77,18 +81,6 @@ async function getAllCategories(req, res) {
 }
 async function getCategory(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathParts = url.pathname.split('/');
     const id = parseInt(pathParts[pathParts.length - 1]);
@@ -110,18 +102,6 @@ async function getCategory(req, res) {
 }
 async function createCategory(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const body = await parseBody(req);
     const { name, slug, description, distribution, clientNeed, type, domainId, displayOrder, isPublished } = body;
 
@@ -155,18 +135,6 @@ async function createCategory(req, res) {
 }
 async function updateCategory(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathParts = url.pathname.split('/');
     const id = parseInt(pathParts[pathParts.length - 1]);
@@ -200,18 +168,6 @@ async function updateCategory(req, res) {
 }
 async function deleteCategory(req, res) {
   try {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
-    
-    if (!token) {
-      return sendJSON(res, 401, { error: 'Authentication required' });
-    }
-
-    const decoded = verifyToken(token);
-    if (!decoded || decoded.role !== 'admin') {
-      return sendJSON(res, 403, { error: 'Invalid or expired token' });
-    }
-
     const url = new URL(req.url, `http://${req.headers.host}`);
     const pathParts = url.pathname.split('/');
     const id = parseInt(pathParts[pathParts.length - 1]);

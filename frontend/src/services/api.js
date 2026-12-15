@@ -96,6 +96,18 @@ export function getAdminCategories(type = '') {
   return request(`/api/categories${type ? `?type=${encodeURIComponent(type)}` : ''}`)
 }
 
+export function getAdminProfile(signal) {
+  return request('/api/settings/profile', { signal })
+}
+
+export function updateAdminProfile(payload) {
+  return request('/api/settings/profile', { method: 'PUT', body: JSON.stringify(payload) })
+}
+
+export function confirmAdminEmail(payload) {
+  return request('/api/settings/profile/confirm-email', { method: 'POST', body: JSON.stringify(payload) })
+}
+
 export function createCategory(payload) {
   return request('/api/categories', {
     method: 'POST',

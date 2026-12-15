@@ -6,6 +6,7 @@ import QuestionBankPanel from '../components/QuestionBankPanel';
 import StudyCurriculumPanel from '../components/StudyCurriculumPanel';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
+import AdminAccountPanel from '../components/AdminAccountPanel';
 import {
   createPost,
   createStudent as createStudentAccount,
@@ -188,6 +189,7 @@ export default function DashboardPage() {
           </nav>
         </div>
         <div className="dashboard-account">
+          <button aria-current={activePanel === 'account' ? 'page' : undefined} onClick={() => selectPanel('account')} type="button">Account</button>
           <a href={publicUrl('/blog')}>View public site</a>
           <button onClick={logout} type="button">
             Logout
@@ -235,6 +237,8 @@ export default function DashboardPage() {
             <QuestionBankPanel />
           ) : activePanel === 'flashcards' ? (
             <FlashcardAdminPanel />
+          ) : activePanel === 'account' ? (
+            <AdminAccountPanel onSignOut={logout} />
           ) : (
             <UsersPanel
               createStudent={createStudent}

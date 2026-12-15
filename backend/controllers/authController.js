@@ -15,7 +15,7 @@ async function login(req, res) {
         if (!isPasswordValid) {
           return res.status(401).json({ error: 'Invalid username or password' });
         }
-        const token = generateToken(user.id, user.username, 'admin');
+        const token = generateToken(user.id, user.username, user.session_version);
         return res.json({
           success: true,
           token,
@@ -30,33 +30,7 @@ async function login(req, res) {
   }
 }
 function verifyToken(req, res) {
-  const authHeader = req.headers['authorization'];
-  const token = authHeader && authHeader.split(' ')[1];
-
-  if (!token) {
-    res.writeHead(401, { 
-      'Content-Type': 'application/json'
-    });
-    return res.end(JSON.stringify({ error: 'Token required' }));
-  }
-
-  const { verifyToken } = require('../src/config/auth');
-  const decoded = verifyToken(token);
-
-  if (!decoded || decoded.role !== 'admin') {
-    res.writeHead(403, { 
-      'Content-Type': 'application/json'
-    });
-    return res.end(JSON.stringify({ error: 'Invalid token' }));
-  }
-
-  res.writeHead(200, { 
-    'Content-Type': 'application/json'
-  });
-  res.end(JSON.stringify({ 
-    valid: true, 
-    user: decoded 
-  }));
+  return res.json({ valid: true, user: req.user });
 }
 
 module.exports = {

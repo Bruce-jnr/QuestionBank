@@ -4,12 +4,13 @@ const {
   comparePassword,
   generateStudentToken,
   hashPassword,
+  newPasswordSchema,
 } = require('../src/config/auth');
 
 const createStudentSchema = z.object({
   name: z.string().trim().min(2).max(255),
   email: z.string().trim().email().max(255),
-  password: z.string().min(8).max(128),
+  password: newPasswordSchema,
   accessTier: z.enum(['FREE', 'PREMIUM']).default('FREE'),
   premiumUntil: z.string().datetime().nullable().optional(),
 });
@@ -22,7 +23,7 @@ const updateStudentSchema = z.object({
   premiumUntil: z.string().datetime().nullable().optional(),
 }).refine((data) => Object.keys(data).length > 0, 'At least one field is required');
 
-const passwordSchema = z.object({ password: z.string().min(8).max(128) });
+const passwordSchema = z.object({ password: newPasswordSchema });
 const loginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
@@ -70,7 +71,7 @@ async function loginStudent(req, res) {
     }
 
     return res.json({
-      token: generateStudentToken(student.id, student.email),
+      token: generateStudentToken(student.id, student.email, student.session_version),
       student: publicStudent(student),
     });
   } catch (error) {
@@ -143,6 +144,9 @@ async function updateStudent(req, res) {
         ...(result.data.name ? { full_name: result.data.name } : {}),
         ...(result.data.email ? { email: result.data.email.toLowerCase() } : {}),
         ...(result.data.status ? { status: result.data.status } : {}),
+        ...(result.data.email || result.data.status === 'DISABLED'
+          ? { session_version: { increment: 1 } }
+          : {}),
         ...(result.data.accessTier ? { access_tier: result.data.accessTier } : {}),
         ...(result.data.premiumUntil !== undefined
           ? { premium_until: result.data.premiumUntil ? new Date(result.data.premiumUntil) : null }
@@ -171,6 +175,7 @@ async function resetStudentPassword(req, res) {
       data: {
         password: await hashPassword(result.data.password),
         must_change_password: true,
+        session_version: { increment: 1 },
       },
     });
     return res.json({ success: true });
