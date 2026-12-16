@@ -1,5 +1,5 @@
 :root {
-  --font-body: 'Poppins', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Oswald', 'Arial Narrow', var(--font-body);
   --brand-dark: #330072;
   --primary: #8c0dce;
