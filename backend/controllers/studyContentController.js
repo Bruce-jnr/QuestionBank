@@ -1,5 +1,6 @@
 const prisma = require('../src/config/database');
 const { auditChange } = require('../services/adminAuditService');
+const { publishedStudyTopicWhere } = require('../utils/studyTopics');
 
 function domainData(body) {
   return {
@@ -24,38 +25,46 @@ function moduleData(body) {
 
 async function publicStudyGuide(req, res) {
   try {
-    const [domains, questionGroups] = await Promise.all([
-      prisma.studyDomain.findMany({
-        where: { is_published: true },
+    const [topics, questionGroups] = await Promise.all([
+      prisma.category.findMany({
+        where: publishedStudyTopicWhere,
         orderBy: [{ display_order: 'asc' }, { name: 'asc' }],
-        include: {
-          topics: {
-            where: { type: 'STUDY', is_published: true },
-            orderBy: [{ display_order: 'asc' }, { name: 'asc' }],
-            include: { modules: { where: { is_published: true }, orderBy: [{ display_order: 'asc' }, { title: 'asc' }] } },
-          },
+        select: {
+          id: true, name: true, description: true, client_need: true, distribution: true,
+          modules: { where: { is_published: true }, orderBy: [{ display_order: 'asc' }, { title: 'asc' }] },
         },
       }),
       prisma.question.groupBy({
-        by: ['client_need', 'access_tier'],
+        by: ['client_need', 'topic_id', 'access_tier'],
         where: { status: 'PUBLISHED' },
         _count: { id: true },
       }),
     ]);
-    const questionCounts = new Map(
-      questionGroups.map((group) => [`${group.client_need}:${group.access_tier}`, group._count.id]),
-    );
+    const questionCounts = new Map();
+    const topicNeeds = new Map();
+    for (const group of questionGroups) {
+      const needKey = `${group.client_need}:${group.access_tier}`;
+      questionCounts.set(needKey, (questionCounts.get(needKey) || 0) + group._count.id);
+      if (group.topic_id != null) {
+        const topicKey = `${group.topic_id}:${group.access_tier}`;
+        questionCounts.set(topicKey, (questionCounts.get(topicKey) || 0) + group._count.id);
+        if (!topicNeeds.has(group.topic_id)) topicNeeds.set(group.topic_id, new Set());
+        topicNeeds.get(group.topic_id).add(group.client_need);
+      }
+    }
     return res.json({
-      domains: domains.map((domain) => ({
-        ...domain,
-        topics: domain.topics.map((topic) => ({
+      topics: topics.map((topic) => {
+        const key = topic.client_need || topic.id;
+        const free = questionCounts.get(`${key}:FREE`) || 0;
+        const premium = questionCounts.get(`${key}:PREMIUM`) || 0;
+        return {
           ...topic,
-          free_question_count: questionCounts.get(`${topic.client_need}:FREE`) || 0,
-          premium_question_count: questionCounts.get(`${topic.client_need}:PREMIUM`) || 0,
-          question_count: (questionCounts.get(`${topic.client_need}:FREE`) || 0)
-            + (questionCounts.get(`${topic.client_need}:PREMIUM`) || 0),
-        })),
-      })),
+          free_question_count: free,
+          premium_question_count: premium,
+          question_count: free + premium,
+          client_needs: [...(topicNeeds.get(topic.id) || [])],
+        };
+      }),
     });
   } catch (error) {
     console.error('Load study guide error:', error);

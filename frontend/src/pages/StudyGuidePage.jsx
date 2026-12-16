@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import PageHero from '../components/PageHero';
 import PublicLayout from '../components/PublicLayout';
 import ActionIcon from '../components/ActionIcon';
+import { clientNeeds } from '../data/studyQuestions';
 import { getStudyGuide } from '../services/api';
 import { studentUrl } from '../utils/portals';
 
@@ -53,46 +54,91 @@ const topicImages = {
   PHYSIOLOGICAL_ADAPTATION: '/images/topic-physiological.png',
 };
 
-export function StudyGuideContent({ embedded = false }) {
-  const [search, setSearch] = useState(
-    () => new URLSearchParams(window.location.search).get('search') || '',
+function StudyTopicCard({ topic, embedded }) {
+  const params = topic.client_need ? { clientNeed: topic.client_need } : { topicId: topic.id };
+  const practiceUrl = (clientNeed) => studentUrl(
+    `/student-area?${new URLSearchParams({ ...params, ...(clientNeed ? { clientNeed } : {}) })}#study`,
   );
-  const [distribution, setDistribution] = useState('all');
-  const [domains, setDomains] = useState(null);
+  const needs = clientNeeds.filter(([value]) => topic.client_needs?.includes(value));
+  const practiceLabel = topic.client_need ? 'Practice questions' : 'Practice all questions';
+
+  return (
+    <article className="topic-image-card">
+      <div className="topic-card-visual" style={{ backgroundImage: `url('${topicImages[topic.client_need] || '/images/study-topics.png'}')` }}>
+        <div className="topic-card-overlay">
+          <div className="topic-card-meta">
+            {embedded ? (
+              <span className="topic-question-count total-count">
+                {topic.question_count} {topic.question_count === 1 ? 'question' : 'questions'}
+              </span>
+            ) : (
+              <>
+                <span className="topic-question-count free-count">{topic.free_question_count} free</span>
+                {topic.premium_question_count > 0 && (
+                  <a className="topic-question-count premium-count" href="/pricing">
+                    <ActionIcon name="diamond" size={11} /> {topic.premium_question_count} premium
+                  </a>
+                )}
+              </>
+            )}
+          </div>
+          <h3>{topic.name}</h3>
+          {topic.description && <p>{topic.description}</p>}
+        </div>
+      </div>
+      <div className="topic-practice">
+        {topic.question_count > 0 ? (
+          <a href={practiceUrl()} aria-label={`${practiceLabel} for ${topic.name}`}>{practiceLabel}</a>
+        ) : (
+          <p>No practice questions yet.</p>
+        )}
+        {!topic.client_need && needs.length > 0 && (
+          <details>
+            <summary>Practice by Client Need</summary>
+            <ul>
+              {needs.map(([value, label]) => <li key={value}><a href={practiceUrl(value)}>{label}</a></li>)}
+            </ul>
+          </details>
+        )}
+      </div>
+      {topic.modules?.length > 0 && (
+        <div className="topic-card-content">
+          <div className="study-module-preview">
+            {topic.modules.map((module) => (
+              <details key={module.id}>
+                <summary>
+                  <span>{module.title}</span>
+                  <small>{module.estimated_minutes ? `${module.estimated_minutes} min` : 'Lesson'}</small>
+                </summary>
+                <p>{module.summary}</p>
+                {module.content && <div className="module-copy">{module.content}</div>}
+              </details>
+            ))}
+          </div>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function StudyGuideContent({ embedded = false }) {
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.search).get('search') || '');
+  const [view, setView] = useState('');
+  const [topics, setTopics] = useState(null);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     getStudyGuide()
-      .then((data) => setDomains(data.domains || []))
+      .then((data) => setTopics(data.topics || []))
       .catch(() => setLoadError(true));
   }, []);
 
-  const filteredDomains = useMemo(
-    () =>
-      (domains || [])
-        .map((domain) => ({
-          ...domain,
-          topics: domain.topics.filter((topic) => {
-            const term = search.trim().toLowerCase();
-            const matchesSearch =
-              !term ||
-              `${topic.name} ${topic.description || ''}`
-                .toLowerCase()
-                .includes(term);
-            const percentage = topic.distribution;
-            const matchesDistribution =
-              distribution === 'all' ||
-              (distribution === 'high' && percentage >= 15) ||
-              (distribution === 'medium' &&
-                percentage >= 12 &&
-                percentage < 15) ||
-              (distribution === 'focused' && percentage < 12);
-            return matchesSearch && matchesDistribution;
-          }),
-        }))
-        .filter((domain) => domain.topics.length),
-    [distribution, domains, search],
-  );
+  const term = search.trim().toLowerCase();
+  const activeView = view || (term || !topics?.some((topic) => !topic.client_need) ? 'all' : 'clinical');
+  const filteredTopics = (topics || []).filter((topic) => {
+    const matchesView = activeView === 'all' || (activeView === 'clinical' ? !topic.client_need : topic.client_need);
+    return matchesView && `${topic.name} ${topic.description || ''}`.toLowerCase().includes(term);
+  });
 
   return (
     <>
@@ -130,114 +176,28 @@ export function StudyGuideContent({ embedded = false }) {
             />
           </label>
           <label className="study-filter">
-            <span>Filter</span>
+            <span>Show</span>
             <select
-              onChange={(event) => setDistribution(event.target.value)}
-              value={distribution}
+              onChange={(event) => setView(event.target.value)}
+              value={activeView}
             >
-              <option value="all">All distributions</option>
-              <option value="high">High: 15-20%</option>
-              <option value="medium">Medium: 12-14%</option>
-              <option value="focused">Focused: 9%</option>
+              <option value="clinical">Clinical topics</option>
+              <option value="client-needs">Client Needs</option>
+              <option value="all">All study guides</option>
             </select>
           </label>
         </div>
         {loadError ? (
           <p className="empty-state" role="alert">Study topics could not be loaded. Reload the page to try again.</p>
-        ) : !domains ? (
+        ) : !topics ? (
           <p className="empty-state" role="status">Loading study topics…</p>
-        ) : filteredDomains.length ? (
-          <div className="study-domain-list">
-            {filteredDomains.map((domain, domainIndex) => (
-              <section className="study-domain" key={domain.id}>
-                <header>
-                  <span>0{domainIndex + 1}</span>
-                  <div>
-                    <h2>{domain.name}</h2>
-                    <p>{domain.description}</p>
-                  </div>
-                </header>
-                <div className="topic-grid">
-                  {domain.topics.map((topic, topicIndex) => (
-                    <article className="topic-image-card" key={topic.id}>
-                      <a
-                        aria-label={`Practice ${topic.name}`}
-                        className="topic-card-link"
-                        href={studentUrl(`/student-area?topic=${encodeURIComponent(topic.name)}`)}
-                      />
-                      <div
-                        className="topic-card-visual"
-                        style={{
-                          backgroundImage: `url('${topicImages[topic.client_need] || '/images/study-topics.png'}')`,
-                          backgroundPosition: `${35 + ((domainIndex + topicIndex) % 3) * 15}% center`,
-                        }}
-                      >
-                        <div className="topic-card-overlay">
-                          <div className="topic-card-meta">
-                            {embedded ? (
-                              <span className="topic-question-count total-count">
-                                {topic.question_count || 0}{' '}
-                                {topic.question_count === 1
-                                  ? 'question'
-                                  : 'questions'}
-                              </span>
-                            ) : (
-                              <>
-                                <span className="topic-question-count free-count">
-                                  {topic.free_question_count || 0} free
-                                </span>
-                                <a
-                                  className="topic-question-count premium-count"
-                                  href="/pricing"
-                                  title="View Premium plan"
-                                >
-                                  <ActionIcon name="diamond" size={11} /> +
-                                  {topic.premium_question_count || 0}
-                                  <span className="sr-only">
-                                    {' '}
-                                    premium questions
-                                  </span>
-                                </a>
-                              </>
-                            )}
-                          </div>
-                          <h3>{topic.name}</h3>
-                          <p>{topic.description}</p>
-                        </div>
-                      </div>
-                      {topic.modules?.length > 0 && (
-                        <div className="topic-card-content">
-                          <div className="study-module-preview">
-                            {topic.modules.map((module) => (
-                              <details key={module.id}>
-                                <summary>
-                                  <span>{module.title}</span>
-                                  <small>
-                                    {module.estimated_minutes
-                                      ? `${module.estimated_minutes} min`
-                                      : 'Lesson'}
-                                  </small>
-                                </summary>
-                                <p>{module.summary}</p>
-                                {module.content && (
-                                  <div className="module-copy">
-                                    {module.content}
-                                  </div>
-                                )}
-                              </details>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </article>
-                  ))}
-                </div>
-              </section>
-            ))}
+        ) : filteredTopics.length ? (
+          <div className="topic-grid">
+            {filteredTopics.map((topic) => <StudyTopicCard key={topic.id} topic={topic} embedded={embedded} />)}
           </div>
         ) : (
           <p className="empty-state" role="status">
-            No subjects match your search and filter.
+            {search ? 'No study guides match your search.' : 'No study guides are available for this selection.'}
           </p>
         )}
         <div className="quick-start">

@@ -2,7 +2,7 @@ import PageHero from '../components/PageHero'
 import PublicLayout from '../components/PublicLayout'
 
 const plans = [
-  { name: 'Free', description: 'Build your foundation and experience the platform.', features: ['Diagnostic readiness assessment', 'Selected practice questions', 'Public study guides', 'Basic session history'], action: 'Start free assessment', href: '/diagnostic' },
+  { name: 'Free', description: 'Build your foundation and experience the platform.', features: ['Selected practice questions with rationales', 'Public study guides', 'Basic session history with a student account'], action: 'Try free questions', href: '/question-bank#guest-practice' },
   { name: 'Premium', description: 'Unlock the complete learning experience.', features: ['Complete published question bank', 'All NGN question formats', 'Full performance insights', 'Premium video library when launched', 'Unlimited focused study sessions'], action: 'Request Premium access', href: '/contact', featured: true },
 ]
 

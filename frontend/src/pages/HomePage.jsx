@@ -28,7 +28,7 @@ export default function HomePage() {
     Promise.all([getPublishedPosts('limit=6'), getStudyTopics()])
       .then(([postData, categoryData]) => {
         setPosts(postData.posts || []);
-        setStudyTopics(categoryData.categories || []);
+        setStudyTopics((categoryData.categories || []).filter((category) => category.client_need));
       })
       .catch(() => {
         setPosts([]);
@@ -56,11 +56,8 @@ export default function HomePage() {
             expert tips to help you succeed.
           </p>
           <div className="hero-actions">
-            <a className="hero-primary-cta" href="/question-bank">
-              Start Practicing
-            </a>
-            <a className="hero-secondary-cta" href="/diagnostic">
-              Take Free Assessment
+            <a className="hero-primary-cta" href="/question-bank#guest-practice">
+              Try free questions
             </a>
           </div>
           <form className="hero-search" onSubmit={submitSearch}>
@@ -75,33 +72,6 @@ export default function HomePage() {
           </form>
         </ScrollReveal>
       </section>
-      <ScrollReveal as="section" className="diagnostic-callout">
-        <div>
-          <h2>Get your personalized NCLEX starting point.</h2>
-          <p>
-            Complete one question from every Client Needs category and receive
-            an instant focus plan. No account required.
-          </p>
-          <a href="/diagnostic">Take the Free Assessment</a>
-        </div>
-        <div className="diagnostic-callout-steps">
-          <article>
-            <span>01</span>
-            <strong>Answer 8 questions</strong>
-            <p>A quick snapshot across every Client Needs category.</p>
-          </article>
-          <article>
-            <span>02</span>
-            <strong>See your breakdown</strong>
-            <p>Identify the subjects that deserve your attention first.</p>
-          </article>
-          <article>
-            <span>03</span>
-            <strong>Follow your focus plan</strong>
-            <p>Move directly into matching study guides and practice.</p>
-          </article>
-        </div>
-      </ScrollReveal>
       <ScrollReveal as="section" className="page-section" delay={60}>
         <div className="section-title">
           <h2>Latest Blog Posts</h2>

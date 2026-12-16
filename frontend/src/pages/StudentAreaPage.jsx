@@ -3,7 +3,7 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import FlashcardStudyPanel from '../components/FlashcardStudyPanel';
-import { displayTopic, questionTypes } from '../data/studyQuestions';
+import { clientNeeds, displayTopic, questionTypes } from '../data/studyQuestions';
 import { StudyGuideContent } from './StudyGuidePage';
 import {
   deleteExamSession,
@@ -16,15 +16,7 @@ import {
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
-import { publicUrl, studentSignInUrl } from '../utils/portals';
-
-function readDiagnosticResult() {
-  try {
-    return JSON.parse(localStorage.getItem('nclexDiagnosticResult'));
-  } catch {
-    return null;
-  }
-}
+import { studentSignInUrl } from '../utils/portals';
 
 function readStudent() {
   try {
@@ -34,6 +26,10 @@ function readStudent() {
   }
 }
 
+function sessionFocus(session) {
+  if (!session.topicName) return displayTopic(session.clientNeed);
+  return session.clientNeed ? `${session.topicName} · ${displayTopic(session.clientNeed)}` : session.topicName;
+}
 
 function StudentNavIcon({ name }) {
   const paths = {
@@ -52,7 +48,6 @@ export default function StudentAreaPage() {
     new URLSearchParams(window.location.search).get('view') || 'dashboard';
   const showingStudyGuides = activeView === 'study-guides';
   const showingFlashcards = activeView === 'flashcards';
-  const [diagnostic] = useState(readDiagnosticResult);
   const [student, setStudent] = useState(readStudent);
   const [performance, setPerformance] = useState({
     questionsAnswered: 0,
@@ -63,13 +58,14 @@ export default function StudentAreaPage() {
   const [history, setHistory] = useState([]);
   const [studyTopics, setStudyTopics] = useState([]);
   const [availability, setAvailability] = useState(null);
+  const [clinicalTopicId, setClinicalTopicId] = useState(() => new URLSearchParams(window.location.search).get('topicId') || '');
+  const [clinicalAvailability, setClinicalAvailability] = useState(null);
   const [selectedMode, setSelectedMode] = useState('practice');
   const [questionType, setQuestionType] = useState('');
-  const [topic, setTopic] = useState(
-    new URLSearchParams(window.location.search).get('topic') ||
-      diagnostic?.focusCategories?.[0] ||
-      'Mixed Topics',
-  );
+  const [focus, setFocus] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('clientNeed') || params.get('topic') || '';
+  });
   const [questionCount, setQuestionCount] = useState('10');
   const [error, setError] = useState('');
   const [starting, setStarting] = useState('');
@@ -165,16 +161,36 @@ export default function StudentAreaPage() {
     .join('')
     .slice(0, 2)
     .toUpperCase();
-  const selectedClientNeed = studyTopics.find(
-    (category) => category.name === topic,
-  )?.client_need;
+  const clientNeedTopics = studyTopics.filter((category) => category.client_need);
+  const clinicalTopics = studyTopics.filter((category) => !category.client_need);
+  const clinicalTopic = clinicalTopics.find((category) => String(category.id) === clinicalTopicId);
+  const unavailableTopic = Boolean(clinicalTopicId && availability && !clinicalTopic);
+
+  useEffect(() => {
+    if (!clinicalTopic || showingFlashcards || showingStudyGuides) return;
+    const id = clinicalTopic.id;
+    let active = true;
+    getQuestionAvailability(id)
+      .then((data) => { if (active) setClinicalAvailability({ id, data }); })
+      .catch((failure) => { if (active) setClinicalAvailability({ id, error: failure.message }); });
+    return () => { active = false; };
+  }, [clinicalTopic, showingFlashcards, showingStudyGuides]);
+
+  const topicAvailability = clinicalTopic && clinicalAvailability?.id === clinicalTopic.id ? clinicalAvailability : null;
+  const sessionAvailability = clinicalTopicId ? topicAvailability?.data : availability;
+  const clientNeedOptions = clientNeeds.filter(([value]) =>
+    !clinicalTopicId || sessionAvailability?.topics?.[value]?.total > 0,
+  );
+  const selectedClientNeed = clientNeeds.find(([value, label]) => value === focus || label === focus)?.[0]
+    || clientNeedTopics.find((category) => category.name === focus)?.client_need;
+  const missingClientNeed = clinicalTopicId && selectedClientNeed && !clientNeedOptions.some(([value]) => value === selectedClientNeed);
   const selectedAvailability = selectedClientNeed
     ? questionType
-      ? availability?.filters?.[selectedClientNeed]?.[questionType]
-      : availability?.topics?.[selectedClientNeed]
+      ? sessionAvailability?.filters?.[selectedClientNeed]?.[questionType]
+      : sessionAvailability?.topics?.[selectedClientNeed]
     : questionType
-      ? availability?.questionTypes?.[questionType]
-      : availability?.mixed;
+      ? sessionAvailability?.questionTypes?.[questionType]
+      : sessionAvailability?.mixed;
   const availableCount = selectedAvailability?.available || 0;
   const countOptions = [...new Set([5, 10, 25, 50, 85, Math.min(availableCount, 85)])]
     .filter((count) => count > 0 && count <= availableCount)
@@ -190,9 +206,7 @@ export default function StudentAreaPage() {
   const weakestCategory = [...(performance.categories || [])].sort(
     (a, b) => a.accuracy - b.accuracy,
   )[0];
-  const selectedTopic = studyTopics.some((category) => category.name === topic)
-    ? topic
-    : 'Mixed Topics';
+  const availabilityMessage = unavailableTopic ? 'This clinical topic is unavailable. Select another topic to continue.' : topicAvailability?.error;
 
   return (
     <div className="student-area">
@@ -266,7 +280,7 @@ export default function StudentAreaPage() {
             </a>
           </nav>
         </div>
-        <button className="student-signout" onClick={signOut} type="button">
+        <button className="signout-button" onClick={signOut} type="button">
           Sign out
         </button>
       </aside>
@@ -303,7 +317,7 @@ export default function StudentAreaPage() {
             {!showingStudyGuides && !showingFlashcards && (
               <>
                 {activeSession ? (
-                  <p>{activeSession.mode === 'PRACTICE' ? 'Practice' : 'Test'} · {displayTopic(activeSession.clientNeed)} · {activeSession.questionCount} {activeSession.questionCount === 1 ? 'question' : 'questions'}</p>
+                  <p>{activeSession.mode === 'PRACTICE' ? 'Practice' : 'Test'} · {sessionFocus(activeSession)} · {activeSession.questionCount} {activeSession.questionCount === 1 ? 'question' : 'questions'}</p>
                 ) : availability ? <p>{practiceSummary}</p> : !error && <p role="status">Checking question availability…</p>}
                 <div className="student-next-controls">
                   {activeSession ? (
@@ -344,20 +358,6 @@ export default function StudentAreaPage() {
           <StudyGuideContent embedded />
         ) : (
           <div className="student-dashboard-flow">
-            {diagnostic && (
-              <section className="diagnostic-summary-banner">
-                <div>
-                  <span>Diagnostic complete</span>
-                  <strong>Your focus plan is ready</strong>
-                  <p>
-                    Start with{' '}
-                    {diagnostic.focusCategories?.[0] || 'mixed practice'}, then
-                    continue through your recommended categories.
-                  </p>
-                </div>
-                <a href={publicUrl('/diagnostic')}>View assessment</a>
-              </section>
-            )}
             <section className="study-builder" id="study">
               <div className="study-builder-heading">
                 <h2>Start a study session</h2>
@@ -387,16 +387,36 @@ export default function StudentAreaPage() {
                 </button>
               </div>
               {startError?.source === 'custom' && <p className="student-error" role="alert">{startError.message}</p>}
+              {availabilityMessage && <p className="student-error" role="alert">{availabilityMessage}</p>}
               <div className="session-options">
+                {(clinicalTopics.length > 0 || clinicalTopicId) && (
+                  <label>
+                    Clinical topic
+                    <select
+                      value={clinicalTopicId}
+                      onChange={(event) => {
+                        setClinicalAvailability(null);
+                        setClinicalTopicId(event.target.value);
+                        setFocus('');
+                      }}
+                    >
+                      <option value="">All clinical topics</option>
+                      {clinicalTopics.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                      {clinicalTopicId && !clinicalTopic && <option value={clinicalTopicId}>{availability ? 'Unavailable topic' : 'Loading topic…'}</option>}
+                    </select>
+                  </label>
+                )}
                 <label>
                   Client need
                   <select
-                    value={selectedTopic}
-                    onChange={(event) => setTopic(event.target.value)}
+                    disabled={Boolean(clinicalTopicId && !sessionAvailability)}
+                    value={selectedClientNeed || ''}
+                    onChange={(event) => setFocus(event.target.value)}
                   >
-                    <option value="Mixed Topics">All client needs</option>
-                    {studyTopics.map((category) => (
-                      <option key={category.id}>{category.name}</option>
+                    <option value="">All Client Needs</option>
+                    {missingClientNeed && <option value={selectedClientNeed} disabled>{displayTopic(selectedClientNeed)}</option>}
+                    {clientNeedOptions.map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
                     ))}
                   </select>
                 </label>
@@ -424,7 +444,7 @@ export default function StudentAreaPage() {
                         <option key={count}>{count}</option>
                       ))
                     ) : (
-                      <option value="">{availability ? 'No questions available' : 'Checking availability…'}</option>
+                      <option value="">{sessionAvailability || availabilityMessage ? 'No questions available' : 'Checking availability…'}</option>
                     )}
                   </select>
                 </label>
@@ -434,6 +454,7 @@ export default function StudentAreaPage() {
                   onClick={() => startSession('custom', {
                     mode: selectedMode.toUpperCase(),
                     clientNeed: selectedClientNeed || null,
+                    ...(clinicalTopic ? { topicId: clinicalTopic.id } : {}),
                     questionType: questionType || null,
                     questionCount: Number(effectiveQuestionCount),
                   })}
@@ -445,7 +466,7 @@ export default function StudentAreaPage() {
                 </button>
 
                 <small className="availability-copy">
-                  {availability ? (
+                  {sessionAvailability ? (
                     <>
                       {availableCount} available
                       {selectedAvailability?.locked ? (
@@ -460,7 +481,7 @@ export default function StudentAreaPage() {
                       ) : null}
                     </>
                   ) : (
-                    'Checking availability...'
+                    !availabilityMessage && 'Checking availability...'
                   )}
                 </small>
               </div>
@@ -482,7 +503,7 @@ export default function StudentAreaPage() {
                         <span>
                           <strong>
                             {session.mode === 'PRACTICE' ? 'Practice' : 'Test'}{' '}
-                            · {displayTopic(session.clientNeed)}
+                            · {sessionFocus(session)}
                           </strong>
                           <small>
                             {formatDate(
@@ -518,39 +539,13 @@ export default function StudentAreaPage() {
               </article>
               <article>
                 <h3>Recommended focus</h3>
-                {diagnostic?.focusCategories?.length ? (
-                  <>
-                    <p>Based on your diagnostic assessment:</p>
-                    <div className="focus-topic-list">
-                      {diagnostic.focusCategories.map((category) => (
-                        <button
-                          key={category}
-                          onClick={() => {
-                            setTopic(category);
-                            document
-                              .getElementById('study')
-                              ?.scrollIntoView({ behavior: 'smooth' });
-                          }}
-                          type="button"
-                        >
-                          {category}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                ) : (
-                  <p>
-                    Complete your first session to receive personalized topic
-                    recommendations.
-                  </p>
-                )}
-                {weakestCategory && (
+                {weakestCategory ? (
                   <p className="performance-recommendation">
                     <strong>Based on your sessions:</strong> Review{' '}
                     {displayTopic(weakestCategory.clientNeed)} (
                     {weakestCategory.accuracy}% accuracy).
                   </p>
-                )}
+                ) : <p>Complete a study session to get a recommendation based on your answers.</p>}
                 <a href="/student-area?view=study-guides">
                   Browse study guides
                 </a>

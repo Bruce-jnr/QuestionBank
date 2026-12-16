@@ -1,45 +1,60 @@
 const prisma = require('../src/config/database');
 const Category = require('../models/Category');
 const { auditChange } = require('../services/adminAuditService');
+const { clientNeeds } = require('../utils/studyQuestions');
+const { publishedStudyTopicWhere } = require('../utils/studyTopics');
+
+function studyTopicError({ clientNeed, distribution }) {
+  if (clientNeed && !clientNeeds.includes(clientNeed))
+    return 'Select a valid Client Need';
+  if (!clientNeed && distribution != null && distribution !== '')
+    return 'Only Client Need entries have a distribution percentage';
+  return null;
+}
+
 async function getCategories(req, res) {
   try {
     const type = req.query.type === 'STUDY' ? 'STUDY' : 'BLOG';
     if (type === 'STUDY') {
       const categories = await prisma.category.findMany({
-        where: {
-          type,
-          is_published: true,
-          OR: [{ domain_id: null }, { domain: { is_published: true } }],
+        where: publishedStudyTopicWhere,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          distribution: true,
+          client_need: true,
         },
-        select: { id: true, name: true, slug: true, distribution: true, client_need: true },
         orderBy: [{ display_order: 'asc' }, { name: 'asc' }],
       });
       return res.json({ categories });
     }
 
-    const [categories, groups] = await Promise.all([prisma.category.findMany({
-      where: { type, is_published: true },
-      select: { id: true, name: true, slug: true, description: true },
-      orderBy: { name: 'asc' },
-    }), prisma.post.groupBy({
-      by: ['category'],
-      where: {
-        status: 'published',
-        AND: [
-          { category: { not: null } },
-          { category: { not: '' } }
-        ]
-      },
-      _count: { id: true },
-      orderBy: { category: 'asc' }
-    })]);
-    const counts = new Map(groups.map((group) => [group.category, group._count.id]));
+    const [categories, groups] = await Promise.all([
+      prisma.category.findMany({
+        where: { type, is_published: true },
+        select: { id: true, name: true, slug: true, description: true },
+        orderBy: { name: 'asc' },
+      }),
+      prisma.post.groupBy({
+        by: ['category'],
+        where: {
+          status: 'published',
+          AND: [{ category: { not: null } }, { category: { not: '' } }],
+        },
+        _count: { id: true },
+        orderBy: { category: 'asc' },
+      }),
+    ]);
+    const counts = new Map(
+      groups.map((group) => [group.category, group._count.id]),
+    );
 
     return res.json({
       categories: categories.map((category) => ({
         ...category,
-        post_count: counts.get(category.name) || 0
-      }))
+        post_count: counts.get(category.name) || 0,
+      })),
     });
   } catch (error) {
     console.error('Error fetching categories:', error);
@@ -49,7 +64,9 @@ async function getCategories(req, res) {
 async function getAllCategories(req, res) {
   try {
     const requestedType = req.query.type;
-    const categories = await Category.findAll(['BLOG', 'STUDY'].includes(requestedType) ? requestedType : null);
+    const categories = await Category.findAll(
+      ['BLOG', 'STUDY'].includes(requestedType) ? requestedType : null,
+    );
     return res.json({ categories });
   } catch (error) {
     console.error('Error fetching categories:', error);
@@ -78,34 +95,74 @@ async function getCategory(req, res) {
 async function createCategory(req, res) {
   try {
     const body = req.body ?? {};
-    const { name, slug, description, distribution, clientNeed, type, domainId, displayOrder, isPublished } = body;
+    const {
+      name,
+      slug,
+      description,
+      distribution,
+      clientNeed,
+      type,
+      displayOrder,
+      isPublished,
+    } = body;
 
     if (!name) {
       return res.status(400).json({ error: 'Category name is required' });
     }
+    if (type === 'STUDY') {
+      const error = studyTopicError({ clientNeed, distribution });
+      if (error) return res.status(400).json({ error });
+    }
     const existing = await Category.findByName(name);
     if (existing) {
-      return res.status(400).json({ error: 'Category with this name already exists' });
+      return res
+        .status(400)
+        .json({ error: 'Category with this name already exists' });
     }
 
-    if (distribution != null && (!Number.isInteger(Number(distribution)) || Number(distribution) < 0 || Number(distribution) > 100)) {
-      return res.status(400).json({ error: 'Distribution must be a whole number from 0 to 100' });
+    if (
+      distribution != null &&
+      (!Number.isInteger(Number(distribution)) ||
+        Number(distribution) < 0 ||
+        Number(distribution) > 100)
+    ) {
+      return res
+        .status(400)
+        .json({ error: 'Distribution must be a whole number from 0 to 100' });
     }
-    const category = await auditChange(req.user, { action: 'created', resource: 'category' }, async (tx) => {
-      const categoryId = await Category.create({
-        name, slug, description,
-        distribution: distribution === '' || distribution == null ? null : Number(distribution),
-        clientNeed,
-        type: type === 'STUDY' ? 'STUDY' : 'BLOG', domainId, displayOrder, isPublished
-      }, tx);
-      return Category.findById(categoryId, tx);
-    });
+    const category = await auditChange(
+      req.user,
+      { action: 'created', resource: 'category' },
+      async (tx) => {
+        const categoryId = await Category.create(
+          {
+            name,
+            slug,
+            description,
+            distribution:
+              distribution === '' || distribution == null
+                ? null
+                : Number(distribution),
+            clientNeed,
+            type: type === 'STUDY' ? 'STUDY' : 'BLOG',
+            displayOrder,
+            isPublished,
+          },
+          tx,
+        );
+        return Category.findById(categoryId, tx);
+      },
+    );
 
-    return res.status(201).json({ category, message: 'Category created successfully' });
+    return res
+      .status(201)
+      .json({ category, message: 'Category created successfully' });
   } catch (error) {
     console.error('Error creating category:', error);
     if (error.code === 'P2002') {
-      return res.status(400).json({ error: 'Category with this name or slug already exists' });
+      return res
+        .status(400)
+        .json({ error: 'Category with this name or slug already exists' });
     }
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -118,17 +175,58 @@ async function updateCategory(req, res) {
       return res.status(400).json({ error: 'Invalid category ID' });
     }
 
-    const body = req.body ?? {};
+    const body = { ...req.body, domainId: undefined };
     if (body.distribution !== undefined) {
-      if (body.distribution !== null && body.distribution !== '' && (!Number.isInteger(Number(body.distribution)) || Number(body.distribution) < 0 || Number(body.distribution) > 100)) {
-        return res.status(400).json({ error: 'Distribution must be a whole number from 0 to 100' });
+      if (
+        body.distribution !== null &&
+        body.distribution !== '' &&
+        (!Number.isInteger(Number(body.distribution)) ||
+          Number(body.distribution) < 0 ||
+          Number(body.distribution) > 100)
+      ) {
+        return res
+          .status(400)
+          .json({ error: 'Distribution must be a whole number from 0 to 100' });
       }
       body.distribution = body.distribution === '' ? null : body.distribution;
     }
-    const category = await auditChange(req.user, { action: 'updated', resource: 'category', targetId: id }, async (tx) => {
-      if (!await Category.update(id, body, tx)) return null;
-      return Category.findById(id, tx);
-    });
+    const category = await auditChange(
+      req.user,
+      { action: 'updated', resource: 'category', targetId: id },
+      async (tx) => {
+        const current = await Category.findById(id, tx);
+        if (!current) return null;
+        if (body.type !== undefined && body.type !== current.type) {
+          throw Object.assign(
+            new Error('The category type cannot be changed'),
+            { status: 400 },
+          );
+        }
+        if (current.type === 'STUDY') {
+          const clientNeed =
+            body.clientNeed === undefined
+              ? current.client_need
+              : body.clientNeed;
+          const distribution =
+            body.distribution === undefined
+              ? current.distribution
+              : body.distribution;
+          if (Boolean(clientNeed) !== Boolean(current.client_need)) {
+            throw Object.assign(
+              new Error(
+                'A study topic cannot switch between Clinical Topic and Client Need',
+              ),
+              { status: 400 },
+            );
+          }
+          const error = studyTopicError({ clientNeed, distribution });
+          if (error) throw Object.assign(new Error(error), { status: 400 });
+          if (body.isPublished !== undefined) body.domainId = null;
+        }
+        if (!(await Category.update(id, body, tx))) return null;
+        return Category.findById(id, tx);
+      },
+    );
 
     if (!category) {
       return res.status(404).json({ error: 'Category not found' });
@@ -136,10 +234,14 @@ async function updateCategory(req, res) {
 
     return res.json({ category, message: 'Category updated successfully' });
   } catch (error) {
-    console.error('Error updating category:', error);
+    if (error.status === 400)
+      return res.status(400).json({ error: error.message });
     if (error.code === 'P2002') {
-      return res.status(400).json({ error: 'Category with this name or slug already exists' });
+      return res
+        .status(400)
+        .json({ error: 'Category with this name or slug already exists' });
     }
+    console.error('Error updating category:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -151,17 +253,31 @@ async function deleteCategory(req, res) {
       return res.status(400).json({ error: 'Invalid category ID' });
     }
 
-    const deleted = await auditChange(req.user, { action: 'deleted', resource: 'category', targetId: id }, (tx) => Category.delete(id, tx));
+    const deleted = await auditChange(
+      req.user,
+      { action: 'deleted', resource: 'category', targetId: id },
+      (tx) => Category.delete(id, tx),
+    );
     if (!deleted) {
-      return res.status(404).json({ error: 'Category not found or cannot be deleted' });
+      return res
+        .status(404)
+        .json({ error: 'Category not found or cannot be deleted' });
     }
 
     return res.json({ message: 'Category deleted successfully' });
   } catch (error) {
-    console.error('Error deleting category:', error);
-    if (error.message.includes('in use')) {
+    if (error.code === 'P2003') {
+      return res
+        .status(409)
+        .json({
+          error:
+            'Reassign or remove this topic from its questions before deleting it',
+        });
+    }
+    if (error.message === 'Cannot delete category that is in use by posts') {
       return res.status(400).json({ error: error.message });
     }
+    console.error('Error deleting category:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -172,6 +288,5 @@ module.exports = {
   getCategory,
   createCategory,
   updateCategory,
-  deleteCategory
+  deleteCategory,
 };
-

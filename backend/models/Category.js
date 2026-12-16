@@ -2,11 +2,16 @@ const prisma = require('../src/config/database');
 
 class Category {
   static async findAll(type = null) {
-    return prisma.category.findMany({
+    const categories = await prisma.category.findMany({
       where: type ? { type } : {},
-      include: type === 'STUDY' ? { domain: true, modules: { orderBy: { display_order: 'asc' } } } : undefined,
+      include: type === 'STUDY' ? { domain: { select: { is_published: true } }, modules: { orderBy: { display_order: 'asc' } } } : undefined,
       orderBy: type === 'STUDY' ? [{ display_order: 'asc' }, { name: 'asc' }] : { name: 'asc' }
     });
+    if (type !== 'STUDY') return categories;
+    return categories.map(({ domain, ...category }) => ({
+      ...category,
+      is_published: category.is_published && domain?.is_published !== false,
+    }));
   }
 
   static async findById(id, database = prisma) {
@@ -18,7 +23,7 @@ class Category {
   }
 
   static async create(categoryData, database = prisma) {
-    const { name, slug, description, distribution, clientNeed, type, domainId, displayOrder, isPublished } = categoryData;
+    const { name, slug, description, distribution, clientNeed, type, displayOrder, isPublished } = categoryData;
     const category = await database.category.create({
       data: {
         name,
@@ -27,7 +32,6 @@ class Category {
         distribution: distribution ?? null,
         client_need: clientNeed || null,
         type: type || 'BLOG',
-        domain_id: domainId ? Number(domainId) : null,
         display_order: Number(displayOrder) || 0,
         is_published: isPublished !== false
       },

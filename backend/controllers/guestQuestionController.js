@@ -3,10 +3,13 @@ const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
 const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
 
+const defaultQuestionCount = 5;
+
 const startSchema = z.object({
   clientNeed: z.enum(clientNeeds).nullable().optional(),
   questionType: z.enum(questionTypes).nullable().optional(),
-  questionCount: z.coerce.number().int().min(1).max(5).default(5),
+  questionCount: z.union([z.number(), z.string().trim().regex(/^\d+$/).transform(Number)])
+    .pipe(z.number().int().min(1)).optional(),
 });
 
 const answerSchema = z.object({
@@ -22,8 +25,10 @@ async function getAvailability(req, res) {
       where: { status: 'PUBLISHED', access_tier: 'FREE' },
       _count: { id: true },
     });
+    const total = groups.reduce((sum, group) => sum + group._count.id, 0);
     return res.json({
-      total: groups.reduce((sum, group) => sum + group._count.id, 0),
+      maxQuestions: total,
+      total,
       combinations: groups.map((group) => ({
         clientNeed: group.client_need,
         questionType: group.question_type,
@@ -48,9 +53,15 @@ async function startPreview(req, res) {
         ...(result.data.clientNeed ? { client_need: result.data.clientNeed } : {}),
         ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
       },
+      select: { id: true, stem: true, prompt: true, options: true, content: true, client_need: true, question_type: true },
     });
-    const selected = sampleQuestions(questions, result.data.questionCount);
-    if (!selected.length) return res.status(409).json({ error: 'No free questions are available for this selection' });
+    const availableCount = questions.length;
+    if (!availableCount) return res.status(409).json({ error: 'No free questions are available for this selection' });
+    const questionCount = result.data.questionCount ?? Math.min(defaultQuestionCount, availableCount);
+    if (questionCount > availableCount) {
+      return res.status(409).json({ error: `Enter a whole number from 1 to ${availableCount} for this selection` });
+    }
+    const selected = sampleQuestions(questions, questionCount);
     return res.json({ questions: selected.map(studyQuestion) });
   } catch (error) {
     console.error('Start guest preview error:', error);

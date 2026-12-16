@@ -200,13 +200,13 @@ export default function StudySessionPage() {
             You earned {session.score} of {session.maxScore} available points
             across {session.questionCount} questions.
           </p>
-          <div className="session-result-metrics"><span><strong>{session.questionCount}</strong> Questions</span><span><strong>{Math.max(1, Math.round((session.timeSpentSec || 0) / 60))}</strong> Minutes</span><span><strong>{categoryResults.length}</strong> Topics</span></div>
+          <div className="session-result-metrics"><span><strong>{session.questionCount}</strong> Questions</span><span><strong>{Math.max(1, Math.round((session.timeSpentSec || 0) / 60))}</strong> Minutes</span><span><strong>{categoryResults.length}</strong> Client Needs</span>{session.topicName && <span>{session.topicName}</span>}</div>
           <div>
             <a href="/student-area">Start another session</a>
             {weakest && <a className="secondary-result-link" href={`/student-area?view=study-guides&search=${encodeURIComponent(displayTopic(weakest.clientNeed))}`}>Review weakest topic</a>}
           </div>
         </section>
-        <section className="session-category-results"><h2>Performance by topic</h2><div>{categoryResults.map((result) => <article key={result.clientNeed}><span>{displayTopic(result.clientNeed)}</span><strong>{result.percentage}%</strong><i><b style={{ width: `${result.percentage}%` }} /></i></article>)}</div></section>
+        <section className="session-category-results"><h2>Performance by Client Need</h2><div>{categoryResults.map((result) => <article key={result.clientNeed}><span>{displayTopic(result.clientNeed)}</span><strong>{result.percentage}%</strong><i><b style={{ width: `${result.percentage}%` }} /></i></article>)}</div></section>
         <section className="session-review">
           <h2>Answer review</h2>
           {session.questions.map((question, index) => (
@@ -270,6 +270,7 @@ export default function StudySessionPage() {
             <strong>CBRUCENCLEX</strong>
             <small>
               {session.mode === 'PRACTICE' ? 'Practice Mode' : 'Test Mode'}
+              {session.topicName && ` · ${session.topicName}`}
             </small>
           </span>
         </a>

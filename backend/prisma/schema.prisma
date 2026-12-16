@@ -134,6 +134,7 @@ model Question {
   correct_answers   Json
   rationale         String                @db.Text
   client_need       ClientNeedCategory
+  topic_id          Int?
   question_type     QuestionType
   scoring_method    ScoringMethod
   difficulty        Float                 @default(0.5)
@@ -143,10 +144,12 @@ model Question {
   created_at        DateTime              @default(now()) @db.Timestamp(6)
   updated_at        DateTime              @updatedAt @db.Timestamp(6)
   creator           Admin?                @relation("QuestionCreator", fields: [created_by], references: [id], onDelete: SetNull)
+  topic             Category?             @relation(fields: [topic_id], references: [id], onDelete: NoAction)
   session_questions ExamSessionQuestion[]
   answers           UserAnswer[]
 
   @@index([client_need, question_type, status, access_tier])
+  @@index([topic_id, status])
   @@map("questions")
 }
 
@@ -155,6 +158,7 @@ model ExamSession {
   student_id        String                @db.Uuid
   mode              ExamMode
   client_need       ClientNeedCategory?
+  topic_name        String?               @db.VarChar(100)
   is_completed      Boolean               @default(false)
   score             Float?
   max_score         Float?
@@ -243,6 +247,7 @@ model Category {
   modules       StudyModule[]
   videos        Video[]
   flashcard_decks FlashcardDeck[]
+  questions     Question[]
 
   @@map("categories")
 }

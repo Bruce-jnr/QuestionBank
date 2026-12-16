@@ -1,10 +1,10 @@
+import { useEffect } from 'react';
 import AboutPage from './pages/AboutPage';
 import AdminPage from './pages/AdminPage';
 import ArticlePage from './pages/ArticlePage';
 import BlogPage from './pages/BlogPage';
 import ContactPage from './pages/ContactPage';
 import DashboardPage from './pages/DashboardPage';
-import DiagnosticPage from './pages/DiagnosticPage';
 import HomePage from './pages/HomePage';
 import QuestionBankPage from './pages/QuestionBankPage';
 import StudentAreaPage from './pages/StudentAreaPage';
@@ -18,6 +18,14 @@ import NotFoundPage from './pages/NotFoundPage';
 import { portal } from './utils/portals';
 import './App.css';
 
+function FreePracticeRedirect() {
+  useEffect(() => {
+    window.location.replace('/question-bank#guest-practice');
+  }, []);
+
+  return null;
+}
+
 const publicRoutes = {
   '/': HomePage,
   '/index': HomePage,
@@ -29,7 +37,7 @@ const publicRoutes = {
   '/post': ArticlePage,
   '/about': AboutPage,
   '/contact': ContactPage,
-  '/diagnostic': DiagnosticPage,
+  '/diagnostic': FreePracticeRedirect,
   '/faq': FaqPage,
   '/privacy': PrivacyPolicyPage,
   '/privacy-policy': PrivacyPolicyPage,

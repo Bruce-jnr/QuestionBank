@@ -2,10 +2,12 @@ const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
 const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
+const { publishedClinicalTopicWhere, topicIdSchema } = require('../utils/studyTopics');
 
 const startSchema = z.object({
   mode: z.enum(['PRACTICE', 'TEST']),
   clientNeed: z.enum(clientNeeds).nullable().optional(),
+  topicId: topicIdSchema.nullable().optional(),
   questionType: z.enum(questionTypes).nullable().optional(),
   questionCount: z.coerce.number().int().min(1).max(85),
 });
@@ -40,6 +42,7 @@ function sessionPayload(session) {
     id: session.id,
     mode: session.mode,
     clientNeed: session.client_need,
+    topicName: session.topic_name,
     isCompleted: session.is_completed,
     score: session.score,
     maxScore: session.max_score,
@@ -71,11 +74,17 @@ async function startSession(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
+    const { topicId } = result.data;
+    const topic = topicId ? await prisma.category.findFirst({
+      where: { id: topicId, ...publishedClinicalTopicWhere }, select: { name: true },
+    }) : null;
+    if (topicId && !topic) return res.status(404).json({ error: 'This clinical topic is unavailable' });
     const where = {
       status: 'PUBLISHED',
       ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}),
       ...(result.data.clientNeed ? { client_need: result.data.clientNeed } : {}),
       ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
+      ...(topicId ? { topic_id: topicId, topic: publishedClinicalTopicWhere } : {}),
     };
     const available = await prisma.question.findMany({ where, select: { id: true } });
     const selected = sampleQuestions(available, result.data.questionCount);
@@ -88,6 +97,7 @@ async function startSession(req, res) {
         student_id: req.user.userId,
         mode: result.data.mode,
         client_need: result.data.clientNeed || null,
+        topic_name: topic?.name || null,
         question_count: selected.length,
         session_questions: {
           create: selected.map(({ id }, index) => ({ question_id: id, position: index + 1 })),
@@ -243,6 +253,7 @@ async function getHistory(req, res) {
       id: session.id,
       mode: session.mode,
       clientNeed: session.client_need,
+      topicName: session.topic_name,
       isCompleted: session.is_completed,
       score: session.score,
       maxScore: session.max_score,
@@ -317,11 +328,16 @@ async function getPerformance(req, res) {
 }
 
 async function getAvailability(req, res) {
+  const topicId = req.query.topicId === undefined ? null : topicIdSchema.safeParse(Number(req.query.topicId));
+  if (topicId && !topicId.success) return validationError(res, topicId);
   try {
     const hasPremium = req.hasPremiumAccess;
     const groups = await prisma.question.groupBy({
       by: ['client_need', 'question_type', 'access_tier'],
-      where: { status: 'PUBLISHED' },
+      where: {
+        status: 'PUBLISHED',
+        ...(topicId ? { topic_id: topicId.data, topic: publishedClinicalTopicWhere } : {}),
+      },
       _count: { id: true },
     });
     const summarize = (clientNeed = null, questionType = null) => {

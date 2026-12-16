@@ -84,10 +84,6 @@ export function submitGuestQuestionAnswer(payload) {
   })
 }
 
-export function getStudyDomains() { return request('/api/study-content/domains') }
-export function createStudyDomain(payload) { return request('/api/study-content/domains', { method: 'POST', body: JSON.stringify(payload) }) }
-export function updateStudyDomain(id, payload) { return request(`/api/study-content/domains/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }) }
-export function deleteStudyDomain(id) { return request(`/api/study-content/domains/${id}`, { method: 'DELETE' }) }
 export function createStudyModule(payload) { return request('/api/study-content/modules', { method: 'POST', body: JSON.stringify(payload) }) }
 export function updateStudyModule(id, payload) { return request(`/api/study-content/modules/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }) }
 export function deleteStudyModule(id) { return request(`/api/study-content/modules/${id}`, { method: 'DELETE' }) }
@@ -325,6 +321,7 @@ export function getStudentPerformance() {
   return request('/api/exam-sessions/performance', { tokenType: 'student' })
 }
 
-export function getQuestionAvailability() {
-  return request('/api/exam-sessions/availability', { tokenType: 'student' })
+export function getQuestionAvailability(topicId) {
+  const query = topicId ? `?${new URLSearchParams({ topicId })}` : ''
+  return request(`/api/exam-sessions/availability${query}`, { tokenType: 'student' })
 }

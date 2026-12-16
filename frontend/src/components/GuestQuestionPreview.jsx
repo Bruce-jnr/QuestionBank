@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import DragDropAnswer from './DragDropAnswer';
 import { clientNeeds as clientNeedOptions, questionTypes as questionTypeOptions } from '../data/studyQuestions';
@@ -15,10 +15,12 @@ const questionTypeLabels = { ...Object.fromEntries(questionTypeOptions), CASE_ST
 
 const multipleTypes = ['MULTIPLE_RESPONSE', 'EXTENDED_MULTIPLE_RESPONSE', 'HOT_SPOT'];
 const groupedTypes = ['CLOZE_DROP_DOWN'];
+const defaultQuestionCount = 5;
 
 export default function GuestQuestionPreview() {
-  const [availability, setAvailability] = useState([]);
-  const [filters, setFilters] = useState({ clientNeed: '', questionType: '', questionCount: '5' });
+  const [combinations, setCombinations] = useState([]);
+  const [filters, setFilters] = useState({ clientNeed: '', questionType: '' });
+  const [questionCountInput, setQuestionCountInput] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState([]);
@@ -31,31 +33,22 @@ export default function GuestQuestionPreview() {
 
   useEffect(() => {
     getGuestQuestionAvailability()
-      .then((data) => setAvailability(data.combinations || []))
+      .then((data) => setCombinations(data.combinations || []))
       .catch((requestError) => setError(requestError.message))
       .finally(() => setLoading(false));
   }, []);
 
-  const clientNeeds = useMemo(
-    () => [...new Set(availability.map((item) => item.clientNeed))],
-    [availability],
-  );
-  const questionTypes = useMemo(
-    () => [...new Set(availability
-      .filter((item) => !filters.clientNeed || item.clientNeed === filters.clientNeed)
-      .map((item) => item.questionType))],
-    [availability, filters.clientNeed],
-  );
-  const availableCount = availability
-    .filter((item) => (!filters.clientNeed || item.clientNeed === filters.clientNeed)
-      && (!filters.questionType || item.questionType === filters.questionType))
+  const clientNeeds = [...new Set(combinations.map((item) => item.clientNeed))];
+  const matchingClientNeed = combinations.filter((item) => !filters.clientNeed || item.clientNeed === filters.clientNeed);
+  const questionTypes = [...new Set(matchingClientNeed.map((item) => item.questionType))];
+  const availableCount = matchingClientNeed
+    .filter((item) => !filters.questionType || item.questionType === filters.questionType)
     .reduce((sum, item) => sum + item.count, 0);
-  const countOptions = [...new Set([1, 3, Math.min(5, availableCount)])]
-    .filter((count) => count > 0 && count <= availableCount)
-    .sort((first, second) => first - second);
-  const questionCount = countOptions.includes(Number(filters.questionCount))
-    ? Number(filters.questionCount)
-    : (countOptions.at(-1) || '');
+  const countValue = availableCount ? questionCountInput ?? String(Math.min(defaultQuestionCount, availableCount)) : '';
+  const questionCount = Number(countValue);
+  const validQuestionCount = Number.isSafeInteger(questionCount) && questionCount >= 1 && questionCount <= availableCount;
+  const invalidQuestionCount = availableCount > 0 && !validQuestionCount;
+  const countLimit = availableCount.toLocaleString();
   const currentQuestion = questions[index];
   const groupedOptions = currentQuestion?.options?.reduce((groups, option) => {
     const group = option.group || 'Response';
@@ -63,18 +56,18 @@ export default function GuestQuestionPreview() {
   }, {}) || {};
 
   function updateClientNeed(value) {
-    const validTypes = new Set(availability
-      .filter((item) => !value || item.clientNeed === value)
-      .map((item) => item.questionType));
+    setError('');
     setFilters((current) => ({
       ...current,
       clientNeed: value,
-      questionType: validTypes.has(current.questionType) ? current.questionType : '',
+      questionType: combinations.some((item) => (!value || item.clientNeed === value)
+        && item.questionType === current.questionType) ? current.questionType : '',
     }));
   }
 
   async function startPreview(event) {
     event.preventDefault();
+    if (loading || !validQuestionCount) return;
     setError('');
     setLoading(true);
     try {
@@ -91,6 +84,9 @@ export default function GuestQuestionPreview() {
       setPhase('practice');
     } catch (requestError) {
       setError(requestError.message);
+      if (requestError.status === 409) {
+        await getGuestQuestionAvailability().then((data) => setCombinations(data.combinations || []), () => {});
+      }
     } finally {
       setLoading(false);
     }
@@ -169,7 +165,7 @@ export default function GuestQuestionPreview() {
       <div className="guest-preview-heading">
         <div>
           <h2>Try the question bank</h2>
-          <p>Answer up to five free questions and see the rationale after each one. No account required.</p>
+          <p>Choose how many free questions to answer and see the rationale after each one. No account required.</p>
         </div>
       </div>
 
@@ -177,30 +173,50 @@ export default function GuestQuestionPreview() {
         <form className="guest-preview-builder" onSubmit={startPreview}>
           <label>
             Client need
-            <select value={filters.clientNeed} onChange={(event) => updateClientNeed(event.target.value)}>
+            <select disabled={loading} value={filters.clientNeed} onChange={(event) => updateClientNeed(event.target.value)}>
               <option value="">All client needs</option>
               {clientNeeds.map((value) => <option key={value} value={value}>{clientNeedLabels[value] || value}</option>)}
             </select>
           </label>
           <label>
             Question type
-            <select value={filters.questionType} onChange={(event) => setFilters({ ...filters, questionType: event.target.value })}>
+            <select disabled={loading} value={filters.questionType} onChange={(event) => {
+              setError('');
+              setFilters({ ...filters, questionType: event.target.value });
+            }}>
               <option value="">All question types</option>
+              {filters.questionType && !questionTypes.includes(filters.questionType) && (
+                <option value={filters.questionType} disabled>{questionTypeLabels[filters.questionType] || filters.questionType}</option>
+              )}
               {questionTypes.map((value) => <option key={value} value={value}>{questionTypeLabels[value] || value}</option>)}
             </select>
           </label>
           <label>
-            Questions
-            <select disabled={!countOptions.length} value={questionCount} onChange={(event) => setFilters({ ...filters, questionCount: event.target.value })}>
-              {countOptions.length ? countOptions.map((count) => <option key={count} value={count}>{count}</option>) : (
-                <option value="">{loading ? 'Checking availability…' : 'No questions available'}</option>
-              )}
-            </select>
+            Number of questions
+            <input
+              aria-describedby="guest-question-count-hint"
+              aria-invalid={invalidQuestionCount}
+              disabled={loading || !availableCount}
+              inputMode="numeric"
+              max={availableCount}
+              min={1}
+              onChange={(event) => {
+                setError('');
+                setQuestionCountInput(event.target.value);
+              }}
+              required
+              step={1}
+              type="number"
+              value={countValue}
+            />
           </label>
-          <button disabled={loading || !availableCount} type="submit">
+          <button disabled={loading || !validQuestionCount} type="submit">
             <ButtonLoader loading={loading} loadingText="Loading questions...">Start free practice</ButtonLoader>
           </button>
-          <small role="status">{loading ? 'Checking free questions…' : `${availableCount} matching free question${availableCount === 1 ? '' : 's'}`}</small>
+          <small id="guest-question-count-hint" role="status">
+            {loading ? 'Checking free questions…' : `${countLimit} matching free question${availableCount === 1 ? '' : 's'}`}
+            {!loading && invalidQuestionCount && <span className="guest-count-error">. Enter {availableCount === 1 ? '1' : `a whole number from 1 to ${countLimit}`}.</span>}
+          </small>
           {error && <p className="student-error" role="alert">{error}</p>}
         </form>
       ) : (

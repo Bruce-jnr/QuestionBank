@@ -7,13 +7,18 @@ const {
 const { createRateLimiter } = require('../middleware/rateLimit');
 
 const router = express.Router();
-const previewLimiter = createRateLimiter({
+const startLimiter = createRateLimiter({
   maxAttempts: 30,
-  message: 'Too many guest practice requests. Please try again in 15 minutes.',
+  message: 'Too many guest session starts. Please try again in 15 minutes.',
+});
+const answerLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxAttempts: 120,
+  message: 'Too many guest answers submitted. Please try again in a minute.',
 });
 
 router.get('/availability', getAvailability);
-router.post('/start', previewLimiter, startPreview);
-router.post('/answer', previewLimiter, submitAnswer);
+router.post('/start', startLimiter, startPreview);
+router.post('/answer', answerLimiter, submitAnswer);
 
 module.exports = router;

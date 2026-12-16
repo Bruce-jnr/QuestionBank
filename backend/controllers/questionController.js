@@ -3,6 +3,9 @@ const prisma = require('../src/config/database');
 const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
 const { questionWithMedia } = require('../utils/questionMedia');
 const { clientNeeds, questionTypes } = require('../utils/studyQuestions');
+const { clinicalTopicWhere, topicIdSchema } = require('../utils/studyTopics');
+
+const invalidTopic = { error: 'Select an existing Clinical Topic' };
 
 const questionSchema = z.object({
   externalId: z.string().trim().max(100).nullable().optional(),
@@ -17,6 +20,7 @@ const questionSchema = z.object({
   correctAnswers: z.array(z.string().min(1)).min(1),
   rationale: z.string().trim().min(1),
   clientNeed: z.enum(clientNeeds),
+  topicId: topicIdSchema.nullable().optional(),
   questionType: z.enum(questionTypes),
   scoringMethod: z.enum(['ZERO_ONE', 'PLUS_MINUS', 'RATIONALE']),
   difficulty: z.number().min(0).max(1).default(0.5),
@@ -43,6 +47,7 @@ function questionData(data, createdBy) {
     ...(data.correctAnswers !== undefined ? { correct_answers: data.correctAnswers } : {}),
     ...(data.rationale !== undefined ? { rationale: data.rationale } : {}),
     ...(data.clientNeed !== undefined ? { client_need: data.clientNeed } : {}),
+    ...(data.topicId !== undefined ? { topic_id: data.topicId } : {}),
     ...(data.questionType !== undefined ? { question_type: data.questionType } : {}),
     ...(data.scoringMethod !== undefined ? { scoring_method: data.scoringMethod } : {}),
     ...(data.difficulty !== undefined ? { difficulty: data.difficulty } : {}),
@@ -72,11 +77,14 @@ async function listQuestions(req, res) {
   const clientNeed = clientNeeds.includes(req.query.clientNeed) ? req.query.clientNeed : '';
   const questionType = questionTypes.includes(req.query.questionType) ? req.query.questionType : '';
   const accessTier = ['FREE', 'PREMIUM'].includes(req.query.accessTier) ? req.query.accessTier : '';
+  const topicId = req.query.topicId === undefined ? null : topicIdSchema.safeParse(Number(req.query.topicId));
+  if (topicId && !topicId.success) return res.status(400).json(invalidTopic);
   const where = {
     ...(status ? { status } : {}),
     ...(clientNeed ? { client_need: clientNeed } : {}),
     ...(questionType ? { question_type: questionType } : {}),
     ...(accessTier ? { access_tier: accessTier } : {}),
+    ...(topicId ? { topic_id: topicId.data } : {}),
     ...(search ? {
       OR: [
         { external_id: { contains: search, mode: 'insensitive' } },
@@ -93,6 +101,7 @@ async function listQuestions(req, res) {
         orderBy: { created_at: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
+        include: { topic: { select: { name: true } } },
       }),
       prisma.question.count({ where }),
     ]);
@@ -116,11 +125,14 @@ async function createQuestion(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const question = await auditChange(req.user, { action: 'created', resource: 'question' }, (tx) => tx.question.create({
-      data: questionData(result.data, req.user.userId),
-    }));
+    const question = await auditChange(req.user, { action: 'created', resource: 'question' }, async (tx) => {
+      if (!await validClinicalTopic(tx, result.data.topicId)) return null;
+      return tx.question.create({ data: questionData(result.data, req.user.userId) });
+    });
+    if (!question) return res.status(400).json(invalidTopic);
     return res.status(201).json({ question: questionWithMedia(question) });
   } catch (error) {
+    if (error.code === 'P2003' && result.data.topicId) return res.status(400).json(invalidTopic);
     if (error.code === 'P2002') return res.status(409).json({ error: 'Question ID already exists' });
     console.error('Create question error:', error);
     return res.status(500).json({ error: 'Unable to create question' });
@@ -133,17 +145,24 @@ async function updateQuestion(req, res) {
 
   try {
     const action = { PUBLISHED: 'published', DRAFT: 'drafted', ARCHIVED: 'archived' }[result.data.status] || 'updated';
-    const question = await auditChange(req.user, { action, resource: 'question' }, (tx) => tx.question.update({
-      where: { id: req.params.id },
-      data: questionData(result.data),
-    }));
+    const question = await auditChange(req.user, { action, resource: 'question' }, async (tx) => {
+      if (!await validClinicalTopic(tx, result.data.topicId)) return null;
+      return tx.question.update({ where: { id: req.params.id }, data: questionData(result.data) });
+    });
+    if (!question) return res.status(400).json(invalidTopic);
     return res.json({ question: questionWithMedia(question) });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Question not found' });
+    if (error.code === 'P2003' && result.data.topicId) return res.status(400).json(invalidTopic);
     if (error.code === 'P2002') return res.status(409).json({ error: 'Question ID already exists' });
     console.error('Update question error:', error);
     return res.status(500).json({ error: 'Unable to update question' });
   }
+}
+
+async function validClinicalTopic(database, topicId) {
+  if (topicId == null) return true;
+  return Boolean(await database.category.findFirst({ where: { id: topicId, ...clinicalTopicWhere }, select: { id: true } }));
 }
 
 async function archiveQuestion(req, res) {
@@ -165,6 +184,10 @@ async function importQuestions(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
+    const topicIds = [...new Set(result.data.map(({ topicId }) => topicId).filter(Boolean))];
+    if (topicIds.length && await prisma.category.count({ where: { ...clinicalTopicWhere, id: { in: topicIds } } }) !== topicIds.length) {
+      return res.status(400).json(invalidTopic);
+    }
     const existingQuestions = await prisma.question.findMany({
       select: { external_id: true, stem: true, prompt: true },
     });
@@ -213,6 +236,7 @@ async function importQuestions(req, res) {
     });
   } catch (error) {
     if (error.code === 'P2002') return res.status(409).json({ error: 'A duplicate was created by another import. Please upload the file again.' });
+    if (error.code === 'P2003' && result.data.some(({ topicId }) => topicId)) return res.status(400).json(invalidTopic);
     console.error('Import questions error:', error);
     return res.status(500).json({ error: 'Unable to import questions' });
   }

@@ -241,10 +241,10 @@ Do not insert spreadsheet formulas into question fields. Export their resulting 
 
 1. Sign in to the admin dashboard.
 2. Open **Questions**.
-3. Select **Upload JSON or CSV**.
-4. Choose the completed `.csv` file.
+3. To attach the batch to a Clinical Topic, use **Study Topics → Add Clinical Topic**. Then select it under **Import questions into**. Each row still needs its own `clientNeed`, which determines its practice group within that topic.
+4. Select **Upload JSON or CSV** and choose the completed file.
 5. Wait for the import notification.
-6. Review the imported questions using search and filters.
+6. Review the imported questions using search and filters. To assign an existing question to a topic, open it in the editor and select the **Clinical topic**.
 7. Open several questions and confirm options, answers, and rationales.
 8. Add images or structured content where required.
 9. Publish Draft questions only after reviewing them.

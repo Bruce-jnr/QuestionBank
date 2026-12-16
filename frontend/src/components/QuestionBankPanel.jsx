@@ -6,6 +6,7 @@ import { clientNeeds, questionTypes } from '../data/studyQuestions';
 import {
   archiveQuestion,
   createQuestion,
+  getAdminCategories,
   getQuestions,
   importQuestions,
   uploadQuestionImage,
@@ -24,6 +25,7 @@ const emptyQuestion = {
   content: {},
   rationale: '',
   clientNeed: 'MANAGEMENT_OF_CARE',
+  topicId: '',
   questionType: 'MULTIPLE_CHOICE',
   scoringMethod: 'ZERO_ONE',
   difficulty: 0.5,
@@ -31,7 +33,7 @@ const emptyQuestion = {
   accessTier: 'FREE',
 };
 
-const emptyFilters = { status: '', accessTier: '', questionType: '', clientNeed: '' };
+const emptyFilters = { status: '', accessTier: '', questionType: '', clientNeed: '', topicId: '' };
 
 function apiQuestion(question) {
   const result = {
@@ -43,6 +45,7 @@ function apiQuestion(question) {
     content: question.content || {},
     rationale: question.rationale,
     clientNeed: question.client_need,
+    topicId: question.topic_id ?? '',
     questionType: question.question_type,
     scoringMethod: question.scoring_method,
     difficulty: question.difficulty,
@@ -181,6 +184,9 @@ function normalizeImport(question) {
 
 export default function QuestionBankPanel() {
   const [questions, setQuestions] = useState([]);
+  const [clinicalTopics, setClinicalTopics] = useState(null);
+  const [topicLoadError, setTopicLoadError] = useState('');
+  const [importTopicId, setImportTopicId] = useState('');
   const [search, setSearch] = useState('');
   const [appliedSearch, setAppliedSearch] = useState('');
   const [filters, setFilters] = useState(emptyFilters);
@@ -233,6 +239,9 @@ export default function QuestionBankPanel() {
   }
 
   useEffect(() => {
+    getAdminCategories('STUDY')
+      .then(({ categories }) => setClinicalTopics(categories.filter((category) => !category.client_need)))
+      .catch(() => setTopicLoadError('Clinical topics could not be loaded. Reload the Question Bank to try again.'));
     getQuestions('page=1&limit=20')
       .then((data) => {
         setQuestions(data.questions || []);
@@ -291,6 +300,7 @@ export default function QuestionBankPanel() {
       }
       const payload = {
         ...form,
+        topicId: form.topicId ? Number(form.topicId) : null,
         externalId: form.externalId || null,
         difficulty: Number(form.difficulty),
       };
@@ -321,7 +331,10 @@ export default function QuestionBankPanel() {
       const importedRows = Array.isArray(raw) ? raw : raw.questions;
       if (!Array.isArray(importedRows) || !importedRows.length)
         throw new Error('The file does not contain any questions.');
-      const questionsToImport = importedRows.map(normalizeImport);
+      const questionsToImport = importedRows.map((question) => ({
+        ...normalizeImport(question),
+        ...(importTopicId ? { topicId: Number(importTopicId) } : {}),
+      }));
       const result = await importQuestions(questionsToImport);
       const importedMessage = `${result.imported} question${result.imported === 1 ? '' : 's'} imported`;
       const skippedMessage = result.skipped
@@ -330,9 +343,10 @@ export default function QuestionBankPanel() {
       setNotice(`${importedMessage}${skippedMessage}.`);
       setAppliedSearch('');
       setSearch('');
-      setFilters(emptyFilters);
-      setAppliedFilters(emptyFilters);
-      await loadQuestions(1, '', emptyFilters);
+      const nextFilters = { ...emptyFilters, topicId: importTopicId };
+      setFilters(nextFilters);
+      setAppliedFilters(nextFilters);
+      await loadQuestions(1, '', nextFilters);
     } catch (importError) {
       setError(importError.message || 'Unable to import questions.');
     } finally {
@@ -380,13 +394,6 @@ export default function QuestionBankPanel() {
           <p>Create, publish, edit, or import NCLEX questions.</p>
         </div>
         <div className="question-heading-actions">
-          <input
-            accept=".json,.csv,application/json,text/csv"
-            hidden
-            onChange={importFile}
-            ref={fileInput}
-            type="file"
-          />
           <button
             className="secondary-button"
             onClick={downloadTemplate}
@@ -394,29 +401,29 @@ export default function QuestionBankPanel() {
           >
             CSV Template
           </button>
-          <button
-            aria-busy={importing}
-            className="secondary-button"
-            disabled={importing}
-            onClick={() => fileInput.current?.click()}
-            type="button"
-          >
-            <ButtonLoader loading={importing} loadingText="Importing...">
-              Upload JSON or CSV
-            </ButtonLoader>
-          </button>
           <button onClick={() => openEditor()} type="button">
             Add Question
           </button>
         </div>
       </div>
-      {error && <p className="error-text">{error}</p>}
-      {notice && <p className="success-text">{notice}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
+      {topicLoadError && <p className="error-text" role="alert">{topicLoadError}</p>}
+      {notice && <p className="success-text" role="status">{notice}</p>}
+      <div className="question-import-controls">
+        <label>
+          Import questions into
+          <select disabled={importing || !clinicalTopics} value={importTopicId} onChange={(event) => setImportTopicId(event.target.value)}>
+            <option value="">No clinical topic</option>
+            {clinicalTopics?.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+          </select>
+        </label>
+        <input accept=".json,.csv,application/json,text/csv" hidden onChange={importFile} ref={fileInput} type="file" />
+        <button aria-busy={importing} className="secondary-button" disabled={importing} onClick={() => fileInput.current?.click()} type="button">
+          <ButtonLoader loading={importing} loadingText="Importing...">Upload JSON or CSV</ButtonLoader>
+        </button>
+      </div>
       <p className="question-import-note">
-        Imports support a JSON array (or a <code>questions</code> array) and CSV
-        files based on the downloadable template. Separate CSV options with{' '}
-        <code>|</code> and option IDs from text with <code>:</code>.
-        Duplicate external IDs or matching stems and prompts are skipped.
+        The selected topic applies to the whole upload. Each row still needs a Client Need. Duplicate questions are skipped.
       </p>
       <section className="dashboard-panel">
         <form className="question-filter-bar" onSubmit={submitSearch}>
@@ -428,6 +435,7 @@ export default function QuestionBankPanel() {
           <label><span>Access</span><select value={filters.accessTier} onChange={(event) => setFilters({ ...filters, accessTier: event.target.value })}><option value="">All access</option><option value="FREE">Free</option><option value="PREMIUM">Premium</option></select></label>
           <label><span>Question type</span><select value={filters.questionType} onChange={(event) => setFilters({ ...filters, questionType: event.target.value })}><option value="">All types</option>{questionTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label><span>Client need</span><select value={filters.clientNeed} onChange={(event) => setFilters({ ...filters, clientNeed: event.target.value })}><option value="">All client needs</option>{clientNeeds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          {clinicalTopics?.length > 0 && <label><span>Clinical topic</span><select value={filters.topicId} onChange={(event) => setFilters({ ...filters, topicId: event.target.value })}><option value="">All clinical topics</option>{clinicalTopics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></label>}
           <div className="question-filter-actions">
             <button aria-busy={loadingAction === 'search'} disabled={loading} type="submit"><ButtonLoader loading={loadingAction === 'search'} loadingText="Filtering...">Apply filters</ButtonLoader></button>
             <button className="secondary-button" disabled={loading} onClick={clearFilters} type="button">Clear</button>
@@ -438,7 +446,7 @@ export default function QuestionBankPanel() {
             <thead>
               <tr>
                 <th scope="col">Question</th>
-                <th className="record-desktop" scope="col">Category</th>
+                <th className="record-desktop" scope="col">Client Need</th>
                 <th className="record-desktop" scope="col">Type</th>
                 <th className="record-desktop" scope="col">Status</th>
                 <th className="record-desktop" scope="col">Access</th>
@@ -480,12 +488,12 @@ export default function QuestionBankPanel() {
                       <small className="record-desktop">{question.prompt}</small>
                       <div className="record-mobile admin-record-status">{status}</div>
                       <AdminRecordDetails fields={[
-                        ['Prompt', question.prompt], ['Category', category], ['Type', type], ['Access', access],
+                        ['Prompt', question.prompt], ['Client Need', category], ['Clinical topic', question.topic?.name], ['Type', type], ['Access', access],
                       ].filter(([, value]) => value)}>
                         {archiveAction}
                       </AdminRecordDetails>
                     </td>
-                    <td className="record-desktop">{category}</td>
+                    <td className="record-desktop">{category}{question.topic && <small className="record-topic-label">{question.topic.name}</small>}</td>
                     <td className="record-desktop">{type}</td>
                     <td className="record-desktop">{status}</td>
                     <td className="record-desktop">{access}</td>
@@ -554,6 +562,7 @@ export default function QuestionBankPanel() {
       </section>
       {(editing !== null || form !== emptyQuestion) && (
         <QuestionEditor
+          clinicalTopics={clinicalTopics}
           editing={editing}
           form={form}
           onClose={() => {
@@ -655,7 +664,7 @@ function MatrixQuestionEditor({ form, setForm }) {
   );
 }
 
-function QuestionEditor({ editing, form, onClose, onSave, saving, setForm }) {
+function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving, setForm }) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const setField = (field, value) => setForm({ ...form, [field]: value });
@@ -814,6 +823,16 @@ function QuestionEditor({ editing, form, onClose, onSave, saving, setForm }) {
                   {label}
                 </option>
               ))}
+            </select>
+          </label>
+          <label>
+            Clinical topic
+            <select disabled={!clinicalTopics} value={form.topicId} onChange={(event) => setField('topicId', event.target.value)}>
+              <option value="">No clinical topic</option>
+              {clinicalTopics?.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+              {form.topicId && !clinicalTopics?.some((topic) => topic.id === Number(form.topicId)) && (
+                <option value={form.topicId}>Current topic</option>
+              )}
             </select>
           </label>
           <label>

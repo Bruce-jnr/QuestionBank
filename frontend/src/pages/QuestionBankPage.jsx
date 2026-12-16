@@ -5,9 +5,12 @@ import { studentSignInUrl } from '../utils/portals';
 
 export default function QuestionBankPage() {
   useEffect(() => {
-    if (window.location.hash === '#student-login') {
+    const { hash } = window.location;
+    if (hash === '#student-login') {
       const next = new URLSearchParams(window.location.search).get('next');
       window.location.replace(studentSignInUrl(next));
+    } else if (hash === '#guest-practice') {
+      document.getElementById('guest-practice')?.scrollIntoView({ behavior: 'instant' });
     }
   }, []);
 
@@ -58,7 +61,6 @@ export default function QuestionBankPage() {
           <div><dt>Practice Mode</dt><dd>Get a rationale after each answer.</dd></div>
           <div><dt>Test Mode</dt><dd>Review results when you finish.</dd></div>
         </dl>
-        <a className="assessment-text-link" href="/diagnostic">Take the readiness assessment</a>
       </section>
     </PublicLayout>
   );

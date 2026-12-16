@@ -17,7 +17,6 @@ import {
   getAdminPosts,
   getAdminCategories,
   getQuestions,
-  getStudyDomains,
   getStudents,
   resetStudentPassword,
   updateStudent,
@@ -71,9 +70,9 @@ export default function DashboardPage() {
         getAdminPosts(), getStudents(),
         getQuestions('page=1&limit=1'), getQuestions('page=1&limit=1&status=PUBLISHED'),
         getQuestions('page=1&limit=1&accessTier=PREMIUM'),
-        getAdminCategories('BLOG'), getAdminCategories('STUDY'), getStudyDomains(),
+        getAdminCategories('BLOG'), getAdminCategories('STUDY'),
       ]))
-      .then(([postData, studentData, allQuestions, published, premium, blog, study, domains]) => {
+      .then(([postData, studentData, allQuestions, published, premium, blog, study]) => {
         setPosts(postData.posts || []);
         setStudents(studentData.students || []);
         setAnalytics({
@@ -81,8 +80,7 @@ export default function DashboardPage() {
           publishedQuestions: published.pagination?.total ?? 0,
           premiumQuestions: premium.pagination?.total ?? 0,
           blogCategories: blog.categories?.length ?? 0,
-          studyTopics: study.categories?.length ?? 0,
-          studyDomains: domains.domains?.length ?? 0,
+          clinicalTopics: study.categories?.filter((topic) => !topic.client_need).length ?? 0,
         });
       })
       .catch((requestError) => {
@@ -190,7 +188,7 @@ export default function DashboardPage() {
         <div className="dashboard-account">
           <button aria-current={activePanel === 'account' ? 'page' : undefined} onClick={() => selectPanel('account')} type="button">Account</button>
           <a href={publicUrl('/blog')}>View public site</a>
-          <button onClick={logout} type="button">
+          <button className="signout-button" onClick={logout} type="button">
             Logout
           </button>
         </div>
@@ -303,10 +301,9 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
         </article>
         <aside className="dashboard-panel analytics-content-health">
           <header><h2>Content library</h2></header>
-          <div><span>Study domains</span><strong>{analytics.studyDomains}</strong></div>
-          <div><span>Study topics</span><strong>{analytics.studyTopics}</strong></div>
+          <div><span>Clinical topics</span><strong>{analytics.clinicalTopics}</strong></div>
           <div><span>Blog categories</span><strong>{analytics.blogCategories}</strong></div>
-          <button onClick={() => selectPanel('study-topics')} type="button">Manage curriculum</button>
+          <button onClick={() => selectPanel('study-topics')} type="button">Manage study topics</button>
         </aside>
       </div>
       </>}

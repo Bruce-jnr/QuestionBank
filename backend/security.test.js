@@ -8,12 +8,13 @@ const prisma = {
   admin: { findUnique: mock.fn(), findFirst: mock.fn(), updateMany: mock.fn() },
   adminAuditLog: { create: mock.fn(), findMany: mock.fn(async () => []) },
   student: { findUnique: mock.fn() },
-  category: { findMany: mock.fn() },
+  category: { findMany: mock.fn(), findFirst: mock.fn(), count: mock.fn() },
+  question: { findMany: mock.fn(), findFirst: mock.fn(), groupBy: mock.fn() },
   comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
   passwordResetOtp: { updateMany: mock.fn(), create: mock.fn(), findFirst: mock.fn() },
   $transaction: mock.fn(),
   userAnswer: { findMany: mock.fn(async () => []) },
-  examSession: { count: mock.fn(async () => 0) },
+  examSession: { count: mock.fn(async () => 0), create: mock.fn() },
 };
 const databaseModule = require.resolve('./src/config/database');
 require.cache[databaseModule] = { id: databaseModule, loaded: true, exports: prisma };
@@ -27,7 +28,9 @@ const { generateToken, generateStudentToken, hashPassword } = require('./src/con
 const { checkChallenge, consumeChallenge, StaleChallenge } = require('./services/passwordResetService');
 const { updateAdminProfile, confirmAdminEmail } = require('./controllers/adminProfileController');
 const { getCategories } = require('./controllers/categoryController');
-const { getPerformance } = require('./controllers/examController');
+const { publicStudyGuide } = require('./controllers/studyContentController');
+const { getAvailability, getPerformance, startSession } = require('./controllers/examController');
+const { importQuestions } = require('./controllers/questionController');
 const Comment = require('./models/Comment');
 const { mountExpressRoutes } = require('./routes/express');
 
@@ -145,11 +148,147 @@ test('public study topics select distribution data and respect parent publicatio
   await getCategories({ query: { type: 'STUDY' } }, result);
   const [query] = prisma.category.findMany.mock.calls[0].arguments;
   assert.equal(query.where.is_published, true);
-  assert.deepEqual(query.where.OR, [{ domain_id: null }, { domain: { is_published: true } }]);
+  assert.deepEqual(query.where.OR, [
+    { domain_id: null },
+    { domain: { is_published: true } },
+  ]);
   assert.equal(query.select.distribution, true);
   assert.equal(query.include, undefined);
   assert.equal(query.select.modules, undefined);
   assert.equal(result.body.categories[0].name, 'Care');
+});
+
+test('the flat study guide groups only the Client Needs represented in each clinical topic', async () => {
+  const adaptation = 'PHYSIOLOGICAL_ADAPTATION';
+  const safety = 'SAFETY_AND_INFECTION_CONTROL';
+  prisma.category.findMany.mock.mockImplementation(async () => [
+    { id: 7, name: 'Respiratory', client_need: null, modules: [] },
+    { id: 8, name: 'Cardiac', client_need: null, modules: [] },
+    { id: 9, name: 'Physiological Adaptation', client_need: adaptation, modules: [] },
+  ]);
+  prisma.question.groupBy.mock.mockImplementation(async () => [
+    { topic_id: 7, client_need: adaptation, access_tier: 'FREE', _count: { id: 3 } },
+    { topic_id: 7, client_need: safety, access_tier: 'PREMIUM', _count: { id: 1 } },
+    { topic_id: 8, client_need: adaptation, access_tier: 'FREE', _count: { id: 2 } },
+    { topic_id: null, client_need: adaptation, access_tier: 'FREE', _count: { id: 1 } },
+  ]);
+  const res = response();
+  await publicStudyGuide({}, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.domains, undefined);
+  const [respiratory, cardiac, clientNeed] = res.body.topics;
+  assert.deepEqual(respiratory.client_needs, [adaptation, safety]);
+  assert.deepEqual(cardiac.client_needs, [adaptation]);
+  assert.equal(respiratory.question_count, 4);
+  assert.equal(clientNeed.question_count, 6);
+  assert.equal(prisma.question.groupBy.mock.calls.at(-1).arguments[0].where.status, 'PUBLISHED');
+});
+
+test('clinical topic practice combines the topic, Client Need, question type, and access tier', async () => {
+  const topicId = 34;
+  const clientNeed = 'PHYSIOLOGICAL_ADAPTATION';
+  const questionType = 'MULTIPLE_CHOICE';
+  const request = { user: { userId: 'student' }, hasPremiumAccess: false };
+  const visibleTopic = { type: 'STUDY', client_need: null, is_published: true, OR: [{ domain_id: null }, { domain: { is_published: true } }] };
+
+  prisma.question.groupBy.mock.mockImplementation(async () => [
+    { client_need: clientNeed, question_type: questionType, access_tier: 'FREE', _count: { id: 1 } },
+    { client_need: clientNeed, question_type: questionType, access_tier: 'PREMIUM', _count: { id: 2 } },
+  ]);
+  const availability = response();
+  await getAvailability({ ...request, query: { topicId: String(topicId) } }, availability);
+  assert.deepEqual(prisma.question.groupBy.mock.calls.at(-1).arguments[0].where, {
+    status: 'PUBLISHED', topic_id: topicId, topic: visibleTopic,
+  });
+  assert.deepEqual(availability.body.filters[clientNeed][questionType], {
+    free: 1, premium: 2, total: 3, available: 1, locked: 2,
+  });
+
+  const sessionRequest = { ...request, body: { mode: 'PRACTICE', topicId, clientNeed, questionType, questionCount: 5 } };
+  prisma.category.findFirst.mock.mockImplementation(async () => null);
+  const unavailable = response();
+  await startSession(sessionRequest, unavailable);
+  assert.equal(unavailable.statusCode, 404);
+
+  prisma.category.findFirst.mock.mockImplementation(async () => ({ name: 'Respiratory System' }));
+  prisma.question.findMany.mock.mockImplementation(async () => [{ id: 'respiratory-question' }]);
+  prisma.examSession.create.mock.mockImplementation(async ({ data }) => ({ ...data, id: 'session' }));
+  const started = response();
+  await startSession(sessionRequest, started);
+  assert.equal(started.statusCode, 201);
+  assert.deepEqual(prisma.question.findMany.mock.calls.at(-1).arguments[0].where, {
+    status: 'PUBLISHED', access_tier: 'FREE', client_need: clientNeed, question_type: questionType,
+    topic_id: topicId, topic: visibleTopic,
+  });
+  const { data } = prisma.examSession.create.mock.calls.at(-1).arguments[0];
+  assert.equal(data.topic_name, 'Respiratory System');
+  assert.equal(data.question_count, 1);
+});
+
+test('guest practice limits set size to the current matching free question count', async (context) => {
+  const question = {
+    id: 'c0df0121-d159-4a16-b06c-298d5fac56a9',
+    client_need: 'MANAGEMENT_OF_CARE', question_type: 'MULTIPLE_CHOICE',
+    correct_answers: ['a'], scoring_method: 'ZERO_ONE', rationale: 'Test rationale',
+  };
+  prisma.question.groupBy.mock.mockImplementation(async () => [
+    { client_need: question.client_need, question_type: question.question_type, _count: { id: 1000 } },
+  ]);
+  prisma.question.findMany.mock.mockImplementation(async ({ where }) => Array.from({ length: where.question_type ? 20 : 1000 }, () => question));
+  prisma.question.findFirst.mock.mockImplementation(async () => question);
+
+  const app = express();
+  mountExpressRoutes(app);
+  const server = app.listen(0, '127.0.0.1');
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const base = `http://127.0.0.1:${server.address().port}/api/public/question-preview`;
+  const request = (route, body) => fetch(`${base}/${route}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+
+  const availability = await (await fetch(`${base}/availability`)).json();
+  assert.equal(availability.total, 1000);
+  assert.equal(availability.maxQuestions, 1000);
+  const preview = await request('start', { questionCount: availability.maxQuestions, clientNeed: question.client_need });
+  assert.equal(preview.status, 200);
+  const { questions } = await preview.json();
+  assert.equal(questions.length, availability.maxQuestions);
+  assert.equal(questions[0].rationale, undefined);
+  assert.deepEqual(prisma.question.findMany.mock.calls.at(-1).arguments[0].where, {
+    status: 'PUBLISHED', access_tier: 'FREE', client_need: question.client_need,
+  });
+  for (const { id } of questions.slice(0, 90)) {
+    const answer = await request('answer', { questionId: id, selected: ['a'] });
+    assert.equal(answer.status, 200);
+    assert.equal((await answer.json()).isCorrect, true);
+  }
+  const tooLarge = await request('start', { questionCount: availability.maxQuestions + 1 });
+  assert.equal(tooLarge.status, 409);
+  assert.match((await tooLarge.json()).error, /1 to 1000/);
+  const filtered = await request('start', { questionCount: 21, questionType: question.question_type });
+  assert.equal(filtered.status, 409);
+  assert.match((await filtered.json()).error, /1 to 20/);
+  for (const questionCount of [0, 3.5, true]) {
+    const invalid = await request('start', { questionCount });
+    assert.equal(invalid.status, 400);
+    await invalid.arrayBuffer();
+  }
+});
+
+test('bulk import rejects a Client Need category used as a clinical topic', async () => {
+  prisma.category.count.mock.mockImplementation(async () => 0);
+  const result = response();
+  await importQuestions({ body: { questions: [{
+    stem: 'Study question', prompt: 'Select an option',
+    options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }], correctAnswers: ['a'], rationale: 'Review',
+    clientNeed: 'PHYSIOLOGICAL_ADAPTATION', questionType: 'MULTIPLE_CHOICE', scoringMethod: 'ZERO_ONE', topicId: 12,
+  }] } }, result);
+  assert.equal(result.statusCode, 400);
+  assert.equal(result.body.error, 'Select an existing Clinical Topic');
+  assert.deepEqual(prisma.category.count.mock.calls.at(-1).arguments[0].where, {
+    id: { in: [12] }, type: 'STUDY', client_need: null,
+  });
 });
 
 test('public comment reads and votes scope publication and omit private email', async () => {
