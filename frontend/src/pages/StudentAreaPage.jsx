@@ -72,7 +72,8 @@ export default function StudentAreaPage() {
   );
   const [questionCount, setQuestionCount] = useState('10');
   const [error, setError] = useState('');
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState('');
+  const [startError, setStartError] = useState(null);
   const [deletingSessionId, setDeletingSessionId] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
@@ -121,22 +122,16 @@ export default function StudentAreaPage() {
     triggerId: 'student-menu-toggle', breakpoint: '(max-width: 900px)',
   });
 
-  async function startSession() {
-    setError('');
-    setStarting(true);
+  async function startSession(source, options) {
+    if (starting || !options.questionCount) return;
+    setStartError(null);
+    setStarting(source);
     try {
-      const data = await startExamSession({
-        mode: selectedMode.toUpperCase(),
-        clientNeed:
-          studyTopics.find((category) => category.name === topic)
-            ?.client_need || null,
-        questionType: questionType || null,
-        questionCount: Number(effectiveQuestionCount),
-      });
+      const data = await startExamSession(options);
       window.location.assign(`/study-session?id=${data.session.id}`);
     } catch (requestError) {
-      setError(requestError.message);
-      setStarting(false);
+      setStartError({ source, message: requestError.message });
+      setStarting('');
     }
   }
 
@@ -188,6 +183,10 @@ export default function StudentAreaPage() {
     ? questionCount
     : String(countOptions[0] || '');
   const activeSession = history.find((session) => !session.isCompleted);
+  const quickPracticeCount = Math.min(10, availability?.mixed?.available || 0);
+  const practiceSummary = quickPracticeCount
+    ? `${quickPracticeCount} mixed-topic ${quickPracticeCount === 1 ? 'question' : 'questions'} with instant feedback.`
+    : 'No practice questions are available right now.';
   const weakestCategory = [...(performance.categories || [])].sort(
     (a, b) => a.accuracy - b.accuracy,
   )[0];
@@ -301,7 +300,32 @@ export default function StudentAreaPage() {
           <div className="student-welcome-copy">
             <h1>{showingFlashcards ? 'Flashcards' : showingStudyGuides ? 'Study guides' : student?.name ? `Welcome back, ${student.name.split(' ')[0]}` : 'Student dashboard'}</h1>
             {showingFlashcards && <p>Recall the answer, then reveal it to check yourself.</p>}
-            {!showingStudyGuides && !showingFlashcards && <p>Resume a session or choose what to study next.</p>}
+            {!showingStudyGuides && !showingFlashcards && (
+              <>
+                {activeSession ? (
+                  <p>{activeSession.mode === 'PRACTICE' ? 'Practice' : 'Test'} · {displayTopic(activeSession.clientNeed)} · {activeSession.questionCount} {activeSession.questionCount === 1 ? 'question' : 'questions'}</p>
+                ) : availability ? <p>{practiceSummary}</p> : !error && <p role="status">Checking question availability…</p>}
+                <div className="student-next-controls">
+                  {activeSession ? (
+                    <a className="primary-button" href={`/study-session?id=${activeSession.id}`}>Resume session</a>
+                  ) : (
+                    <button
+                      aria-busy={starting === 'quick'}
+                      className="primary-button"
+                      disabled={Boolean(starting) || !quickPracticeCount}
+                      onClick={() => startSession('quick', {
+                        mode: 'PRACTICE', clientNeed: null, questionType: null, questionCount: quickPracticeCount,
+                      })}
+                      type="button"
+                    >
+                      <ButtonLoader loading={starting === 'quick'} loadingText="Starting...">Start practice</ButtonLoader>
+                    </button>
+                  )}
+                  <a className="student-customize-link" href="#study">Customize session</a>
+                </div>
+                {startError?.source === 'quick' && <p className="student-error" role="alert">{startError.message}</p>}
+              </>
+            )}
           </div>
           <div className="student-hero-summary">
             <div className="student-account-summary">
@@ -313,31 +337,13 @@ export default function StudentAreaPage() {
             </div>
           </div>
         </div>
-        {error && (showingFlashcards || showingStudyGuides) && <p className="student-error" role="alert">{error}</p>}
+        {error && !availability && <p className="student-error" role="alert">{error}</p>}
         {showingFlashcards ? (
           <FlashcardStudyPanel />
         ) : showingStudyGuides ? (
           <StudyGuideContent embedded />
         ) : (
           <div className="student-dashboard-flow">
-            {activeSession && (
-              <section className="continue-session-banner">
-                <div>
-                  <span>Continue where you left off</span>
-                  <strong>
-                    {activeSession.mode === 'PRACTICE' ? 'Practice' : 'Test'} ·{' '}
-                    {displayTopic(activeSession.clientNeed)}
-                  </strong>
-                  <p>
-                    {activeSession.questionCount} questions · Started{' '}
-                    {formatDate(activeSession.createdAt)}
-                  </p>
-                </div>
-                <a href={`/study-session?id=${activeSession.id}`}>
-                  Continue studying
-                </a>
-              </section>
-            )}
             {diagnostic && (
               <section className="diagnostic-summary-banner">
                 <div>
@@ -380,7 +386,7 @@ export default function StudentAreaPage() {
                   </p>
                 </button>
               </div>
-              {error && <p className="student-error" role="alert">{error}</p>}
+              {startError?.source === 'custom' && <p className="student-error" role="alert">{startError.message}</p>}
               <div className="session-options">
                 <label>
                   Client need
@@ -423,12 +429,17 @@ export default function StudentAreaPage() {
                   </select>
                 </label>
                 <button
-                  aria-busy={starting}
-                  disabled={starting || !availableCount}
-                  onClick={startSession}
+                  aria-busy={starting === 'custom'}
+                  disabled={Boolean(starting) || !availableCount}
+                  onClick={() => startSession('custom', {
+                    mode: selectedMode.toUpperCase(),
+                    clientNeed: selectedClientNeed || null,
+                    questionType: questionType || null,
+                    questionCount: Number(effectiveQuestionCount),
+                  })}
                   type="button"
                 >
-                  <ButtonLoader loading={starting} loadingText="Starting...">
+                  <ButtonLoader loading={starting === 'custom'} loadingText="Starting...">
                     {`Start ${selectedMode === 'practice' ? 'Practice' : 'Test'}`}
                   </ButtonLoader>
                 </button>
@@ -462,6 +473,7 @@ export default function StudentAreaPage() {
             <section className="student-bottom-grid" id="history">
               <article>
                 <h3>Recent activity</h3>
+                {error && availability && <p className="student-error" role="alert">{error}</p>}
                 {history.length ? (
                   <div className="session-history">
                     {history.slice(0, 5).map((session) => (

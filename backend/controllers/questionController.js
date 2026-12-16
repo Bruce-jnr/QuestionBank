@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
+const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
 const { questionWithMedia } = require('../utils/questionMedia');
 const { clientNeeds, questionTypes } = require('../utils/studyQuestions');
 
@@ -115,9 +116,9 @@ async function createQuestion(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const question = await prisma.question.create({
+    const question = await auditChange(req.user, { action: 'created', resource: 'question' }, (tx) => tx.question.create({
       data: questionData(result.data, req.user.userId),
-    });
+    }));
     return res.status(201).json({ question: questionWithMedia(question) });
   } catch (error) {
     if (error.code === 'P2002') return res.status(409).json({ error: 'Question ID already exists' });
@@ -131,10 +132,11 @@ async function updateQuestion(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const question = await prisma.question.update({
+    const action = { PUBLISHED: 'published', DRAFT: 'drafted', ARCHIVED: 'archived' }[result.data.status] || 'updated';
+    const question = await auditChange(req.user, { action, resource: 'question' }, (tx) => tx.question.update({
       where: { id: req.params.id },
       data: questionData(result.data),
-    });
+    }));
     return res.json({ question: questionWithMedia(question) });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Question not found' });
@@ -146,10 +148,10 @@ async function updateQuestion(req, res) {
 
 async function archiveQuestion(req, res) {
   try {
-    const question = await prisma.question.update({
+    const question = await auditChange(req.user, { action: 'archived', resource: 'question' }, (tx) => tx.question.update({
       where: { id: req.params.id },
       data: { status: 'ARCHIVED' },
-    });
+    }));
     return res.json({ question });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Question not found' });
@@ -196,13 +198,16 @@ async function importQuestions(req, res) {
       knownContent.add(fingerprint);
     });
 
-    const questions = accepted.length ? await prisma.$transaction(
-      accepted.map((question) => prisma.question.create({
-        data: questionData(question, req.user.userId),
-      })),
-    ) : [];
+    if (accepted.length) {
+      await prisma.$transaction([
+        ...accepted.map((question) => prisma.question.create({
+          data: questionData(question, req.user.userId),
+        })),
+        recordAdminEvent(prisma, req.user, { action: 'imported', resource: 'question', itemCount: accepted.length }),
+      ]);
+    }
     return res.status(201).json({
-      imported: questions.length,
+      imported: accepted.length,
       skipped: duplicates.length,
       duplicates,
     });

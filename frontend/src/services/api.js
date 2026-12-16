@@ -100,6 +100,13 @@ export function getAdminProfile(signal) {
   return request('/api/settings/profile', { signal })
 }
 
+export function getAdminAuditLog({ resource, before, signal }) {
+  const params = new URLSearchParams()
+  if (resource) params.set('resource', resource)
+  if (before) params.set('before', before)
+  return request(`/api/admin/audit-log?${params}`, { signal })
+}
+
 export function updateAdminProfile(payload) {
   return request('/api/settings/profile', { method: 'PUT', body: JSON.stringify(payload) })
 }

@@ -9,17 +9,17 @@ class Category {
     });
   }
 
-  static async findById(id) {
-    return prisma.category.findUnique({ where: { id: Number(id) } });
+  static async findById(id, database = prisma) {
+    return database.category.findUnique({ where: { id: Number(id) } });
   }
 
   static async findByName(name) {
     return prisma.category.findUnique({ where: { name } });
   }
 
-  static async create(categoryData) {
+  static async create(categoryData, database = prisma) {
     const { name, slug, description, distribution, clientNeed, type, domainId, displayOrder, isPublished } = categoryData;
-    const category = await prisma.category.create({
+    const category = await database.category.create({
       data: {
         name,
         slug: slug || this.generateSlug(name),
@@ -36,7 +36,7 @@ class Category {
     return category.id;
   }
 
-  static async update(id, categoryData) {
+  static async update(id, categoryData, database = prisma) {
     const fieldMap = {
       name: 'name', slug: 'slug', description: 'description',
       distribution: 'distribution', clientNeed: 'client_need', type: 'type',
@@ -54,27 +54,27 @@ class Category {
     if (data.domain_id !== undefined) data.domain_id = data.domain_id ? Number(data.domain_id) : null;
     if (data.display_order !== undefined) data.display_order = Number(data.display_order) || 0;
 
-    const result = await prisma.category.updateMany({
+    const result = await database.category.updateMany({
       where: { id: Number(id) },
       data
     });
     return result.count > 0;
   }
 
-  static async delete(id) {
-    const category = await this.findById(id);
+  static async delete(id, database = prisma) {
+    const category = await this.findById(id, database);
     if (!category) {
       return false;
     }
 
-    const postCount = await prisma.post.count({
+    const postCount = await database.post.count({
       where: { category: category.name }
     });
     if (postCount > 0) {
       throw new Error('Cannot delete category that is in use by posts');
     }
 
-    const result = await prisma.category.deleteMany({ where: { id: Number(id) } });
+    const result = await database.category.deleteMany({ where: { id: Number(id) } });
     return result.count > 0;
   }
 

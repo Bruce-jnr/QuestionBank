@@ -1,4 +1,5 @@
 const Setting = require('../models/Setting');
+const { auditChange } = require('../services/adminAuditService');
 
 async function getSettings(req, res) {
   try {
@@ -16,30 +17,11 @@ async function updateSettings(req, res) {
       return res.status(400).json({ error: 'Invalid settings data' });
     }
 
-    const updatedSettings = await Setting.updateMultiple(settings);
+    const itemCount = Object.keys(settings).length;
+    const updatedSettings = itemCount
+      ? await auditChange(req.user, { action: 'updated', resource: 'settings', itemCount }, (tx) => Setting.updateMultiple(settings, tx))
+      : await Setting.findAll();
     return res.json({ message: 'Settings updated successfully', settings: updatedSettings });
-
-    req.on('end', async () => {
-      try {
-        const data = JSON.parse(body);
-        const { settings } = data;
-
-        if (!settings || typeof settings !== 'object') {
-          return res.status(400).json({ error: 'Invalid settings data' });
-        }
-
-        await Setting.updateMultiple(settings);
-        const updatedSettings = await Setting.findAll();
-
-        return res.json({
-          message: 'Settings updated successfully',
-          settings: updatedSettings
-        });
-      } catch (parseError) {
-        console.error('Error parsing request body:', parseError);
-        return res.status(400).json({ error: 'Invalid JSON in request body' });
-      }
-    });
   } catch (error) {
     console.error('Error updating settings:', error);
     return res.status(500).json({ error: 'Internal server error' });

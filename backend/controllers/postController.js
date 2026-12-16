@@ -1,4 +1,5 @@
 const Post = require('../models/Post');
+const { auditChange } = require('../services/adminAuditService');
 async function getPosts(req, res) {
   try {
     const page = parseInt(req.query.page || '1', 10);
@@ -55,19 +56,21 @@ async function createPost(req, res) {
       }
     }
 
-    const postId = await Post.create({
-      title,
-      slug,
-      content: content || '',
-      excerpt: excerpt || '',
-      category: category || null,
-      author_id: req.user.userId,
-      featured_image: featured_image || null,
-      status: status || 'draft',
-      featured: featured || false
+    const action = status === 'published' ? 'published' : 'created';
+    const post = await auditChange(req.user, { action, resource: 'post' }, async (tx) => {
+      const postId = await Post.create({
+        title,
+        slug,
+        content: content || '',
+        excerpt: excerpt || '',
+        category: category || null,
+        author_id: req.user.userId,
+        featured_image: featured_image || null,
+        status: status || 'draft',
+        featured: featured || false,
+      }, tx);
+      return Post.findById(postId, tx);
     });
-
-    const post = await Post.findById(postId);
     return res.status(201).json({ post, message: 'Post created successfully' });
   } catch (error) {
     console.error('Error creating post:', error);
@@ -95,12 +98,15 @@ async function updatePost(req, res) {
       }
     }
 
-    const updated = await Post.update(id, body);
-    if (!updated) {
+    const action = body.status === 'published' ? 'published' : body.status === 'draft' ? 'drafted' : 'updated';
+    const post = await auditChange(req.user, { action, resource: 'post', targetId: id }, async (tx) => {
+      if (!await Post.update(id, body, tx)) return null;
+      return Post.findById(id, tx);
+    });
+    if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
 
-    const post = await Post.findById(id);
     return res.json({ post, message: 'Post updated successfully' });
   } catch (error) {
     console.error('Error updating post:', error);
@@ -119,7 +125,7 @@ async function deletePost(req, res) {
       return res.status(400).json({ error: 'Invalid post ID' });
     }
 
-    const deleted = await Post.delete(id);
+    const deleted = await auditChange(req.user, { action: 'deleted', resource: 'post', targetId: id }, (tx) => Post.delete(id, tx));
     if (!deleted) {
       return res.status(404).json({ error: 'Post not found' });
     }

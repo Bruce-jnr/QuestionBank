@@ -32,8 +32,8 @@ class Comment {
     });
   }
 
-  static async findById(id) {
-    return prisma.comment.findUnique({ where: { id: Number(id) } });
+  static async findById(id, database = prisma) {
+    return database.comment.findUnique({ where: { id: Number(id) } });
   }
 
   static async findAll(options = {}) {
@@ -85,7 +85,7 @@ class Comment {
     });
   }
 
-  static async update(id, updateData) {
+  static async update(id, updateData, database = prisma) {
     const allowedFields = ['content', 'status', 'upvotes'];
     const data = Object.fromEntries(
       allowedFields
@@ -94,19 +94,19 @@ class Comment {
     );
 
     if (Object.keys(data).length === 0) {
-      return this.findById(id);
+      return this.findById(id, database);
     }
 
-    const result = await prisma.comment.updateMany({
+    const result = await database.comment.updateMany({
       where: { id: Number(id) },
       data
     });
-    return result.count > 0 ? this.findById(id) : null;
+    return result.count > 0 ? this.findById(id, database) : null;
   }
 
-  static async delete(id) {
-    await prisma.comment.deleteMany({ where: { id: Number(id) } });
-    return true;
+  static async delete(id, database = prisma) {
+    const deleted = await database.comment.deleteMany({ where: { id: Number(id) } });
+    return deleted.count > 0;
   }
 
   static async upvote(id) {

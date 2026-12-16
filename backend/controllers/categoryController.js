@@ -1,5 +1,6 @@
 const prisma = require('../src/config/database');
 const Category = require('../models/Category');
+const { auditChange } = require('../services/adminAuditService');
 async function getCategories(req, res) {
   try {
     const type = req.query.type === 'STUDY' ? 'STUDY' : 'BLOG';
@@ -90,13 +91,15 @@ async function createCategory(req, res) {
     if (distribution != null && (!Number.isInteger(Number(distribution)) || Number(distribution) < 0 || Number(distribution) > 100)) {
       return res.status(400).json({ error: 'Distribution must be a whole number from 0 to 100' });
     }
-    const categoryId = await Category.create({
-      name, slug, description,
-      distribution: distribution === '' || distribution == null ? null : Number(distribution),
-      clientNeed,
-      type: type === 'STUDY' ? 'STUDY' : 'BLOG', domainId, displayOrder, isPublished
+    const category = await auditChange(req.user, { action: 'created', resource: 'category' }, async (tx) => {
+      const categoryId = await Category.create({
+        name, slug, description,
+        distribution: distribution === '' || distribution == null ? null : Number(distribution),
+        clientNeed,
+        type: type === 'STUDY' ? 'STUDY' : 'BLOG', domainId, displayOrder, isPublished
+      }, tx);
+      return Category.findById(categoryId, tx);
     });
-    const category = await Category.findById(categoryId);
 
     return res.status(201).json({ category, message: 'Category created successfully' });
   } catch (error) {
@@ -122,13 +125,15 @@ async function updateCategory(req, res) {
       }
       body.distribution = body.distribution === '' ? null : body.distribution;
     }
-    const updated = await Category.update(id, body);
+    const category = await auditChange(req.user, { action: 'updated', resource: 'category', targetId: id }, async (tx) => {
+      if (!await Category.update(id, body, tx)) return null;
+      return Category.findById(id, tx);
+    });
 
-    if (!updated) {
+    if (!category) {
       return res.status(404).json({ error: 'Category not found' });
     }
 
-    const category = await Category.findById(id);
     return res.json({ category, message: 'Category updated successfully' });
   } catch (error) {
     console.error('Error updating category:', error);
@@ -146,7 +151,7 @@ async function deleteCategory(req, res) {
       return res.status(400).json({ error: 'Invalid category ID' });
     }
 
-    const deleted = await Category.delete(id);
+    const deleted = await auditChange(req.user, { action: 'deleted', resource: 'category', targetId: id }, (tx) => Category.delete(id, tx));
     if (!deleted) {
       return res.status(404).json({ error: 'Category not found or cannot be deleted' });
     }

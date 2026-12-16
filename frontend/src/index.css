@@ -65,10 +65,21 @@ a {
 
 a {
   color: inherit;
+  text-underline-offset: 0.15em;
 }
 
 button {
   cursor: pointer;
+}
+
+:where(input, select, textarea) {
+  accent-color: var(--primary);
+  caret-color: var(--primary);
+}
+
+:where(input, textarea)::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 :where(a, button, input, select, textarea, summary):focus-visible {

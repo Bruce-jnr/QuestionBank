@@ -1,4 +1,5 @@
 const prisma = require('../src/config/database');
+const { auditChange } = require('../services/adminAuditService');
 
 function domainData(body) {
   return {
@@ -69,36 +70,73 @@ async function listDomains(req, res) {
 
 async function createDomain(req, res) {
   if (!req.body.name?.trim()) return res.status(400).json({ error: 'Domain name is required' });
-  try { return res.status(201).json({ domain: await prisma.studyDomain.create({ data: domainData(req.body) }) }); }
-  catch (error) { return res.status(400).json({ error: error.code === 'P2002' ? 'Domain name already exists' : 'Unable to create domain' }); }
+  try {
+    const domain = await auditChange(req.user, { action: 'created', resource: 'domain' }, (tx) => (
+      tx.studyDomain.create({ data: domainData(req.body) })
+    ));
+    return res.status(201).json({ domain });
+  } catch (error) {
+    if (error.code === 'P2002') return res.status(400).json({ error: 'Domain name already exists' });
+    throw error;
+  }
 }
 
 async function updateDomain(req, res) {
-  try { return res.json({ domain: await prisma.studyDomain.update({ where: { id: Number(req.params.id) }, data: domainData(req.body) }) }); }
-  catch (error) { return res.status(error.code === 'P2025' ? 404 : 400).json({ error: 'Unable to update domain' }); }
+  try {
+    const domain = await auditChange(req.user, { action: 'updated', resource: 'domain' }, (tx) => (
+      tx.studyDomain.update({ where: { id: Number(req.params.id) }, data: domainData(req.body) })
+    ));
+    return res.json({ domain });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ error: 'Unable to update domain' });
+    throw error;
+  }
 }
 
 async function deleteDomain(req, res) {
   const topicCount = await prisma.category.count({ where: { domain_id: Number(req.params.id) } });
   if (topicCount) return res.status(400).json({ error: 'Move or delete this domain’s topics first' });
-  try { await prisma.studyDomain.delete({ where: { id: Number(req.params.id) } }); return res.json({ success: true }); }
-  catch { return res.status(404).json({ error: 'Domain not found' }); }
+  try {
+    await auditChange(req.user, { action: 'deleted', resource: 'domain' }, (tx) => (
+      tx.studyDomain.delete({ where: { id: Number(req.params.id) } })
+    ));
+    return res.json({ success: true });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ error: 'Domain not found' });
+    throw error;
+  }
 }
 
 async function createModule(req, res) {
   if (!req.body.title?.trim() || !req.body.topicId) return res.status(400).json({ error: 'Topic and module title are required' });
-  try { return res.status(201).json({ module: await prisma.studyModule.create({ data: moduleData(req.body) }) }); }
-  catch { return res.status(400).json({ error: 'Unable to create module' }); }
+  const module = await auditChange(req.user, { action: 'created', resource: 'module' }, (tx) => (
+    tx.studyModule.create({ data: moduleData(req.body) })
+  ));
+  return res.status(201).json({ module });
 }
 
 async function updateModule(req, res) {
-  try { return res.json({ module: await prisma.studyModule.update({ where: { id: Number(req.params.id) }, data: moduleData(req.body) }) }); }
-  catch (error) { return res.status(error.code === 'P2025' ? 404 : 400).json({ error: 'Unable to update module' }); }
+  try {
+    const module = await auditChange(req.user, { action: 'updated', resource: 'module' }, (tx) => (
+      tx.studyModule.update({ where: { id: Number(req.params.id) }, data: moduleData(req.body) })
+    ));
+    return res.json({ module });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ error: 'Unable to update module' });
+    throw error;
+  }
 }
 
 async function deleteModule(req, res) {
-  try { await prisma.studyModule.delete({ where: { id: Number(req.params.id) } }); return res.json({ success: true }); }
-  catch { return res.status(404).json({ error: 'Module not found' }); }
+  try {
+    await auditChange(req.user, { action: 'deleted', resource: 'module' }, (tx) => (
+      tx.studyModule.delete({ where: { id: Number(req.params.id) } })
+    ));
+    return res.json({ success: true });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ error: 'Module not found' });
+    throw error;
+  }
 }
 
 module.exports = { publicStudyGuide, listDomains, createDomain, updateDomain, deleteDomain, createModule, updateModule, deleteModule };

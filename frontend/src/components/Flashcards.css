@@ -1,8 +1,8 @@
 .flashcards {
   --flashcard-accent: var(--primary);
   --flashcard-hover: var(--primary-dark);
-  --flashcard-line: #dce4ec;
-  --flashcard-muted: #526679;
+  --flashcard-line: var(--line);
+  --flashcard-muted: var(--muted);
   min-width: 0;
   color: var(--ink);
 }
@@ -18,7 +18,7 @@
   min-width: 0;
   margin: 0;
   border: 1px solid var(--flashcard-line);
-  border-radius: 14px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
 }
 
@@ -28,18 +28,18 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px 24px;
+  gap: var(--space-3) var(--space-6);
 }
 
-.flashcard-section-heading { margin-bottom: 18px; }
+.flashcard-section-heading { margin-bottom: var(--space-4); }
 .flashcard-section-heading h2 { margin: 0; font-size: 1.375rem; }
-.flashcard-state { padding: 24px; }
+.flashcard-state { padding: var(--panel-space); }
 .flashcard-state :is(h2, h3) { margin: 0 0 8px; }
 .flashcard-state p { margin: 0; color: var(--flashcard-muted); line-height: 1.6; }
 .flashcard-state h3 + button { margin-top: 8px; }
 
-.flashcard-list { padding: 4px 24px; list-style: none; }
-.flashcard-list-row { padding: 20px 0; overflow-wrap: anywhere; }
+.flashcard-list { padding: var(--space-1) var(--panel-space); list-style: none; }
+.flashcard-list-row { padding: var(--space-4) 0; overflow-wrap: anywhere; }
 .flashcard-list-row + .flashcard-list-row { border-top: 1px solid var(--flashcard-line); }
 .flashcard-list-row :is(h2, h3) { margin: 0; font-size: 1.125rem; }
 .flashcard-list-row p { margin: 5px 0 0; color: var(--flashcard-muted); font-size: 0.875rem; line-height: 1.5; }
@@ -115,7 +115,7 @@
   min-width: 0;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid #a9b7c5;
+  border: 1px solid var(--control-line);
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);

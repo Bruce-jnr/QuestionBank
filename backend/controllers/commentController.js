@@ -1,5 +1,6 @@
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
+const { auditChange } = require('../services/adminAuditService');
 
 async function getPostComments(req, res) {
   try {
@@ -121,7 +122,8 @@ async function updateCommentStatus(req, res) {
       });
     }
 
-    const comment = await Comment.update(commentId, { status });
+    const action = status === 'pending' ? 'marked_pending' : status;
+    const comment = await auditChange(req.user, { action, resource: 'comment' }, (tx) => Comment.update(commentId, { status }, tx));
     return res.json({ comment });
   } catch (error) {
     console.error('Error updating comment:', error);
@@ -136,7 +138,7 @@ async function deleteComment(req, res) {
       return res.status(400).json({ error: 'Invalid comment ID' });
     }
 
-    await Comment.delete(commentId);
+    await auditChange(req.user, { action: 'deleted', resource: 'comment', targetId: commentId }, (tx) => Comment.delete(commentId, tx));
     return res.json({ message: 'Comment deleted successfully' });
   } catch (error) {
     console.error('Error deleting comment:', error);

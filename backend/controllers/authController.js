@@ -1,5 +1,7 @@
 const Admin = require('../models/Admin');
 const { generateToken, comparePassword } = require('../src/config/auth');
+const prisma = require('../src/config/database');
+const { recordAdminEvent } = require('../services/adminAuditService');
 async function login(req, res) {
   try {
         const { username, password } = req.body || {};
@@ -16,6 +18,7 @@ async function login(req, res) {
           return res.status(401).json({ error: 'Invalid username or password' });
         }
         const token = generateToken(user.id, user.username, user.session_version);
+        await recordAdminEvent(prisma, { userId: user.id, username: user.username }, { action: 'signed_in', resource: 'account' });
         return res.json({
           success: true,
           token,

@@ -3,6 +3,7 @@ const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { hashPassword, newPasswordSchema } = require('../src/config/auth');
 const { sendEmail } = require('./emailService');
+const { recordAdminEvent } = require('./adminAuditService');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -37,7 +38,7 @@ async function findAccount(accountType, email) {
   }
   const admins = await prisma.admin.findMany({
     where: { email: { equals: email, mode: 'insensitive' } },
-    select,
+    select: { ...select, username: true },
     take: 2,
   });
   return admins.length === 1 ? admins[0] : null;
@@ -115,7 +116,9 @@ async function requestPasswordReset(accountType, req, res) {
     });
     return res.json(neutralResponse);
   } catch (error) {
-    if (error.code !== 'P2034') console.error(`${accountType} password reset request failed`, error.code || error.statusCode);
+    if (error.code !== 'P2034') {
+      console.error(`${accountType} password reset request failed:`, error.code || error.message);
+    }
     return res.json(neutralResponse);
   }
 }
@@ -139,6 +142,11 @@ async function completePasswordReset(accountType, req, res) {
         ? await tx.student.updateMany({ where: { ...where, email, status: 'ACTIVE' }, data: { ...data, must_change_password: false } })
         : await tx.admin.updateMany({ where: { ...where, email: { equals: email, mode: 'insensitive' } }, data });
       if (updated.count !== 1) throw new StaleChallenge(invalidCode);
+      if (accountType === 'admin') {
+        await recordAdminEvent(tx, { userId: account.id, username: account.username }, {
+          action: 'password_reset', resource: 'account', targetId: account.id,
+        });
+      }
     });
     return res.json({ message: 'Your password has been reset. You can now sign in.' });
   } catch (error) {

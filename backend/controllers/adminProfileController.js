@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
+const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
 const Admin = require('../models/Admin');
 const { comparePassword, hashPassword, newPasswordSchema } = require('../src/config/auth');
 const { sendEmail } = require('../services/emailService');
@@ -66,11 +67,15 @@ async function updateAdminProfile(req, res) {
   }
 
   if (!newPassword) return res.status(400).json({ error: 'Enter a new password or recovery email' });
-  const updated = await prisma.admin.updateMany({
-    where: { id: admin.id, session_version: admin.session_version },
-    data: { password: await hashPassword(newPassword), session_version: { increment: 1 } },
+  const password = await hashPassword(newPassword);
+  const updated = await auditChange(req.user, { action: 'password_changed', resource: 'account', targetId: admin.id }, async (tx) => {
+    const result = await tx.admin.updateMany({
+      where: { id: admin.id, session_version: admin.session_version },
+      data: { password, session_version: { increment: 1 } },
+    });
+    return result.count === 1;
   });
-  if (updated.count !== 1) return res.status(409).json({ error: 'Your account changed. Sign in and try again.' });
+  if (!updated) return res.status(409).json({ error: 'Your account changed. Sign in and try again.' });
   return res.json({ message: 'Password updated. Sign in again with your new password.' });
 }
 
@@ -94,6 +99,7 @@ async function confirmAdminEmail(req, res) {
         data: { email, session_version: { increment: 1 } },
       });
       if (updated.count !== 1) throw new StaleChallenge('Your account changed. Sign in and try again.');
+      await recordAdminEvent(tx, req.user, { action: 'recovery_email_changed', resource: 'account', targetId: admin.id });
     }, { isolationLevel: 'Serializable' });
   } catch (error) {
     if (error instanceof StaleChallenge) return res.status(409).json({ error: error.message });

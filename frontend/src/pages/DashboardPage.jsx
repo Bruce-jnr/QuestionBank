@@ -7,6 +7,8 @@ import StudyCurriculumPanel from '../components/StudyCurriculumPanel';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import AdminAccountPanel from '../components/AdminAccountPanel';
+import AdminAuditPanel from '../components/AdminAuditPanel';
+import AdminRecordDetails from '../components/AdminRecordDetails';
 import {
   createPost,
   createStudent as createStudentAccount,
@@ -151,19 +153,17 @@ export default function DashboardPage() {
             </span>
           </a>
           <nav aria-label="Admin navigation" className="dashboard-nav">
-            <button aria-current={activePanel === 'overview' ? 'page' : undefined} className={activePanel === 'overview' ? 'active' : ''} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
+            <button aria-current={activePanel === 'overview' ? 'page' : undefined} onClick={() => selectPanel('overview')} type="button">Dashboard</button>
             <button
-              className={activePanel === 'posts' ? 'active' : ''}
               aria-current={activePanel === 'posts' ? 'page' : undefined}
               onClick={() => selectPanel('posts')}
               type="button"
             >
               Posts
             </button>
-            <button aria-current={activePanel === 'categories' ? 'page' : undefined} className={activePanel === 'categories' ? 'active' : ''} onClick={() => selectPanel('categories')} type="button">Categories</button>
-            <button aria-current={activePanel === 'study-topics' ? 'page' : undefined} className={activePanel === 'study-topics' ? 'active' : ''} onClick={() => selectPanel('study-topics')} type="button">Study Topics</button>
+            <button aria-current={activePanel === 'categories' ? 'page' : undefined} onClick={() => selectPanel('categories')} type="button">Categories</button>
+            <button aria-current={activePanel === 'study-topics' ? 'page' : undefined} onClick={() => selectPanel('study-topics')} type="button">Study Topics</button>
             <button
-              className={activePanel === 'questions' ? 'active' : ''}
               aria-current={activePanel === 'questions' ? 'page' : undefined}
               onClick={() => selectPanel('questions')}
               type="button"
@@ -171,7 +171,6 @@ export default function DashboardPage() {
               Questions
             </button>
             <button
-              className={activePanel === 'users' ? 'active' : ''}
               aria-current={activePanel === 'users' ? 'page' : undefined}
               onClick={() => selectPanel('users')}
               type="button"
@@ -180,12 +179,12 @@ export default function DashboardPage() {
             </button>
             <button
               aria-current={activePanel === 'flashcards' ? 'page' : undefined}
-              className={activePanel === 'flashcards' ? 'active' : ''}
               onClick={() => selectPanel('flashcards')}
               type="button"
             >
               Flashcards
             </button>
+            <button aria-current={activePanel === 'audit-log' ? 'page' : undefined} onClick={() => selectPanel('audit-log')} type="button">Audit Log</button>
           </nav>
         </div>
         <div className="dashboard-account">
@@ -239,6 +238,8 @@ export default function DashboardPage() {
             <FlashcardAdminPanel />
           ) : activePanel === 'account' ? (
             <AdminAccountPanel onSignOut={logout} />
+          ) : activePanel === 'audit-log' ? (
+            <AdminAuditPanel />
           ) : (
             <UsersPanel
               createStudent={createStudent}
@@ -593,75 +594,94 @@ function UsersPanel({
           </div>
         </div>
         <div className="dashboard-table-wrap">
-          <table className="dashboard-table users-table">
+          <table className="dashboard-table users-table admin-record-table">
             <thead>
               <tr>
-                <th>Student</th>
-                <th>Email</th>
-                <th>Created</th>
-                <th>Status</th>
-                <th>Plan</th>
-                <th>Actions</th>
+                <th scope="col">Student</th>
+                <th className="record-desktop" scope="col">Email</th>
+                <th className="record-desktop" scope="col">Created</th>
+                <th className="record-desktop" scope="col">Status</th>
+                <th className="record-desktop" scope="col">Plan</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {students.map((student) => (
-                <tr key={student.id}>
-                  <td>
-                    <div className="student-cell">
-                      <span>
-                        {student.name
-                          .split(' ')
-                          .map((part) => part[0])
-                          .join('')
-                          .slice(0, 2)}
-                      </span>
-                      <strong>{student.name}</strong>
-                    </div>
-                  </td>
-                  <td>{student.email}</td>
-                  <td>{formatDate(student.created_at)}</td>
-                  <td>
-                    <span
-                      className={`status ${student.status === 'ACTIVE' ? 'published' : 'draft'}`}
-                    >
-                      {student.status === 'ACTIVE' ? 'Active' : 'Disabled'}
+              {students.map((student) => {
+                const active = student.status === 'ACTIVE';
+                const premium = student.accessTier === 'PREMIUM';
+                const created = formatDate(student.created_at);
+                const busyAction = studentAction.id === student.id ? studentAction.type : '';
+                const status = <span className={`status ${active ? 'published' : 'draft'}`}>{active ? 'Active' : 'Disabled'}</span>;
+                const plan = (
+                  <>
+                    <span className={`access-tier ${premium ? 'premium' : 'free'}`}>
+                      {premium && <ActionIcon name="diamond" size={12} />}
+                      {premium ? 'Premium' : 'Free'}
                     </span>
-                  </td>
-                  <td><span className={`access-tier ${student.accessTier === 'PREMIUM' ? 'premium' : 'free'}`}>{student.accessTier === 'PREMIUM' && <ActionIcon name="diamond" size={12} />}{student.accessTier === 'PREMIUM' ? 'Premium' : 'Free'}</span>{student.premiumUntil && <small className="access-expiry">Until {formatDate(student.premiumUntil)}</small>}</td>
-                  <td>
-                    <div className="dashboard-actions">
-                      <button
-                        aria-busy={studentAction.type === 'access' && studentAction.id === student.id}
-                        disabled={studentAction.id !== null}
-                        onClick={() => changeAccess(student)}
-                        type="button"
-                      >
-                        <ButtonLoader loading={studentAction.type === 'access' && studentAction.id === student.id} loadingText="Updating...">{student.accessTier === 'PREMIUM' ? 'Set free' : 'Make premium'}</ButtonLoader>
-                      </button>
-                      <button
-                        aria-busy={studentAction.type === 'reset' && studentAction.id === student.id}
-                        disabled={studentAction.id !== null}
-                        onClick={() => resetPassword(student)}
-                        type="button"
-                      >
-                        <ButtonLoader loading={studentAction.type === 'reset' && studentAction.id === student.id} loadingText="Resetting...">Reset password</ButtonLoader>
-                      </button>
-                      <button
-                        aria-busy={studentAction.type === 'remove' && studentAction.id === student.id}
-                        className="delete-action"
-                        disabled={studentAction.id !== null}
-                        onClick={() => removeStudent(student)}
-                        aria-label={`Remove ${student.name}`}
-                        title="Remove student"
-                        type="button"
-                      >
-                        <ButtonLoader loading={studentAction.type === 'remove' && studentAction.id === student.id} loadingText="Removing..."><ActionIcon name="delete" /></ButtonLoader>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    {student.premiumUntil && <small className="access-expiry">Until {formatDate(student.premiumUntil)}</small>}
+                  </>
+                );
+                const secondaryActions = (
+                  <>
+                    <button
+                      aria-busy={busyAction === 'reset'}
+                      disabled={studentAction.id !== null}
+                      onClick={() => resetPassword(student)}
+                      type="button"
+                    >
+                      <ButtonLoader loading={busyAction === 'reset'} loadingText="Resetting...">Reset password</ButtonLoader>
+                    </button>
+                    <button
+                      aria-busy={busyAction === 'remove'}
+                      aria-label={`Remove ${student.name}`}
+                      className="delete-action"
+                      disabled={studentAction.id !== null}
+                      onClick={() => removeStudent(student)}
+                      title="Remove student"
+                      type="button"
+                    >
+                      <ButtonLoader loading={busyAction === 'remove'} loadingText="Removing...">
+                        <ActionIcon name="delete" />
+                        <span className="record-mobile">Remove student</span>
+                      </ButtonLoader>
+                    </button>
+                  </>
+                );
+                return (
+                  <tr key={student.id}>
+                    <td>
+                      <div className="student-cell">
+                        <span aria-hidden="true">{student.name.split(' ').map((part) => part[0]).join('').slice(0, 2)}</span>
+                        <strong>{student.name}</strong>
+                      </div>
+                      <div className="record-mobile admin-record-status">{status}</div>
+                      <AdminRecordDetails fields={[
+                        ['Email', student.email], ['Created', created], ['Plan', plan],
+                      ]}>
+                        {secondaryActions}
+                      </AdminRecordDetails>
+                    </td>
+                    <td className="record-desktop">{student.email}</td>
+                    <td className="record-desktop">{created}</td>
+                    <td className="record-desktop">{status}</td>
+                    <td className="record-desktop">{plan}</td>
+                    <td>
+                      <div className="dashboard-actions">
+                        <button
+                          aria-busy={busyAction === 'access'}
+                          className="admin-record-action"
+                          disabled={studentAction.id !== null}
+                          onClick={() => changeAccess(student)}
+                          type="button"
+                        >
+                          <ButtonLoader loading={busyAction === 'access'} loadingText="Updating...">{premium ? 'Set free' : 'Make premium'}</ButtonLoader>
+                        </button>
+                        <div className="record-desktop admin-record-actions">{secondaryActions}</div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

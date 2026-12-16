@@ -17,6 +17,7 @@ const postRoutes = require('./posts');
 const publicPostRoutes = require('./publicPosts');
 const { adminRouter: adminCommentRoutes, publicRouter: publicCommentRoutes } = require('./comments');
 const settingRoutes = require('./settings');
+const auditRoutes = require('./adminAudit');
 
 function mountExpressRoutes(app) {
   app.use('/api/auth', json, authRoutes);
@@ -39,6 +40,7 @@ function mountExpressRoutes(app) {
   app.use('/api/questions', json, questionRoutes);
   app.use('/api/exam-sessions', json, examRoutes);
   app.use('/api/admin/flashcards', json, adminFlashcardRoutes);
+  app.use('/api/admin/audit-log', auditRoutes);
   app.use('/api/student/flashcards', studentFlashcardRoutes);
 }
 

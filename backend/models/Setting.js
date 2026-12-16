@@ -11,8 +11,8 @@ function convertValue(setting) {
 }
 
 class Setting {
-  static async findAll() {
-    const settings = await prisma.setting.findMany({
+  static async findAll(database = prisma) {
+    const settings = await database.setting.findMany({
       orderBy: { setting_key: 'asc' },
       select: {
         setting_key: true,
@@ -40,19 +40,19 @@ class Setting {
     return setting ? convertValue(setting) : null;
   }
 
-  static async updateMultiple(settingsObj) {
+  static async updateMultiple(settingsObj, database) {
     const operations = Object.entries(settingsObj).map(([key, data]) => {
       const { value, type = 'string' } = data;
       const stringValue = type === 'boolean' ? (value ? 'true' : 'false') : String(value);
-      return prisma.setting.upsert({
+      return database.setting.upsert({
         where: { setting_key: key },
         create: { setting_key: key, setting_value: stringValue, setting_type: type },
         update: { setting_value: stringValue, setting_type: type }
       });
     });
 
-    await prisma.$transaction(operations);
-    return this.findAll();
+    await Promise.all(operations);
+    return this.findAll(database);
   }
 }
 

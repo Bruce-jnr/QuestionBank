@@ -61,8 +61,8 @@ class Post {
     };
   }
 
-  static async findById(id) {
-    const post = await prisma.post.findUnique({
+  static async findById(id, database = prisma) {
+    const post = await database.post.findUnique({
       where: { id: Number(id) },
       include: { author: { select: { username: true } } }
     });
@@ -77,7 +77,7 @@ class Post {
     return normalizePost(post);
   }
 
-  static async create(postData) {
+  static async create(postData, database = prisma) {
     const {
       title,
       slug,
@@ -90,7 +90,7 @@ class Post {
       featured = false
     } = postData;
 
-    const post = await prisma.post.create({
+    const post = await database.post.create({
       data: {
         title,
         slug,
@@ -108,7 +108,7 @@ class Post {
     return post.id;
   }
 
-  static async update(id, postData) {
+  static async update(id, postData, database = prisma) {
     const allowedFields = [
       'title',
       'slug',
@@ -133,7 +133,7 @@ class Post {
       data.featured = Boolean(data.featured);
     }
     if (data.status === 'published') {
-      const existing = await prisma.post.findUnique({
+      const existing = await database.post.findUnique({
         where: { id: Number(id) },
         select: { published_at: true }
       });
@@ -143,15 +143,15 @@ class Post {
       data.published_at = existing.published_at || new Date();
     }
 
-    const result = await prisma.post.updateMany({
+    const result = await database.post.updateMany({
       where: { id: Number(id) },
       data
     });
     return result.count > 0;
   }
 
-  static async delete(id) {
-    const result = await prisma.post.deleteMany({ where: { id: Number(id) } });
+  static async delete(id, database = prisma) {
+    const result = await database.post.deleteMany({ where: { id: Number(id) } });
     return result.count > 0;
   }
 

@@ -77,7 +77,6 @@ export default function HomePage() {
       </section>
       <ScrollReveal as="section" className="diagnostic-callout">
         <div>
-          <span className="category-label">Not sure where to begin?</span>
           <h2>Get your personalized NCLEX starting point.</h2>
           <p>
             Complete one question from every Client Needs category and receive
@@ -105,10 +104,7 @@ export default function HomePage() {
       </ScrollReveal>
       <ScrollReveal as="section" className="page-section" delay={60}>
         <div className="section-title">
-          <div>
-            <span>From the blog</span>
-            <h2>Latest Blog Posts</h2>
-          </div>
+          <h2>Latest Blog Posts</h2>
           <a href="/blog">View all</a>
         </div>
         {posts.length ? (
@@ -173,7 +169,6 @@ export default function HomePage() {
         delay={60}
       >
         <div className="centered-heading">
-          <span>Proven support</span>
           <h2>What Our Students Say</h2>
           <p>Hear from successful NCLEX candidates who used these resources.</p>
         </div>

@@ -35,6 +35,8 @@ Enable `TRUST_RAILWAY_EDGE=true` when public requests go through Railway's HTTP 
 
 For password reset, administrator recovery email verification, and the contact form, add `RESEND_KEY`, `RESEND_FROM_EMAIL` using an address on your verified sending domain, and `CONTACT_EMAIL`. For question-image uploads, add `AWS_REGION`, `AWS_S3_BUCKET_NAME`, and `AWS_MEDIA_BASE_URL`, along with credentials authorized to upload to the configured S3 prefix. The default prefix is `question-images`. Credential variables supported by the AWS SDK include `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` for temporary credentials. Keep the existing media URL reachable if you are migrating question images.
 
+If the server logs a Resend 403 during password reset, open the Resend team that owns the sending key and check the exact domain in `RESEND_FROM_EMAIL`. Publish the records shown for that domain in your DNS provider and verify sending in Resend. For a verified sending subdomain, use that subdomain in `RESEND_FROM_EMAIL` and make sure the key is authorized for it. Request a fresh code once sending is verified. [Resend verified domains](https://resend.com/docs/dashboard/domains/introduction)
+
 ## 3. Configure the build and database setup
 
 | Railway setting | Value |
@@ -49,6 +51,8 @@ The backend package’s `postinstall` generates Prisma Client. The frontend buil
 Leave **Healthcheck Path** blank with the current code. Express checks the database before listening, but the app has no dedicated health route and the configured portal host allowlist rejects Railway’s health-check hostname. [Railway health checks](https://docs.railway.com/deployments/healthchecks)
 
 Apply the Prisma schema before starting this version. The pre-deploy command adds session versions and reset-code account bindings. Existing users will sign in again, and any previously requested reset codes must be requested again.
+
+The pre-deploy command also creates the admin audit log table. The dashboard shows activity recorded after this version starts.
 
 ## 4. Initialize or transfer your data
 

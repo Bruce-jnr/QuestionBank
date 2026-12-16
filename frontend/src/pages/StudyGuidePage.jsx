@@ -58,17 +58,18 @@ export function StudyGuideContent({ embedded = false }) {
     () => new URLSearchParams(window.location.search).get('search') || '',
   );
   const [distribution, setDistribution] = useState('all');
-  const [domains, setDomains] = useState([]);
+  const [domains, setDomains] = useState(null);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     getStudyGuide()
       .then((data) => setDomains(data.domains || []))
-      .catch(() => setDomains([]));
+      .catch(() => setLoadError(true));
   }, []);
 
   const filteredDomains = useMemo(
     () =>
-      domains
+      (domains || [])
         .map((domain) => ({
           ...domain,
           topics: domain.topics.filter((topic) => {
@@ -114,21 +115,8 @@ export function StudyGuideContent({ embedded = false }) {
           text="A clear path from your first review session to exam day."
         />
       )}
-      <section className={embedded ? 'embedded-guide-content' : 'page-section'}>
-        <div className="quick-start">
-          <h2>Quick Start Guide</h2>
-          <div className="three-column">
-            {quickStart.map(([number, title, text]) => (
-              <article key={number}>
-                <span>{number}</span>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </article>
-            ))}
-          </div>
-        </div>
+      <section className={embedded ? 'embedded-guide-content study-guide-topics' : 'page-section study-guide-topics'}>
         <div className="centered-heading">
-          <span>Core content</span>
           <h2>Study by Topic</h2>
         </div>
         <div className="study-topic-toolbar">
@@ -154,7 +142,11 @@ export function StudyGuideContent({ embedded = false }) {
             </select>
           </label>
         </div>
-        {filteredDomains.length ? (
+        {loadError ? (
+          <p className="empty-state" role="alert">Study topics could not be loaded. Reload the page to try again.</p>
+        ) : !domains ? (
+          <p className="empty-state" role="status">Loading study topics…</p>
+        ) : filteredDomains.length ? (
           <div className="study-domain-list">
             {filteredDomains.map((domain, domainIndex) => (
               <section className="study-domain" key={domain.id}>
@@ -244,10 +236,22 @@ export function StudyGuideContent({ embedded = false }) {
             ))}
           </div>
         ) : (
-          <p className="empty-state">
+          <p className="empty-state" role="status">
             No subjects match your search and filter.
           </p>
         )}
+        <div className="quick-start">
+          <h2>Quick Start Guide</h2>
+          <div className="three-column">
+            {quickStart.map(([number, title, text]) => (
+              <article key={number}>
+                <span>{number}</span>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </article>
+            ))}
+          </div>
+        </div>
       </section>
       <section
         className={

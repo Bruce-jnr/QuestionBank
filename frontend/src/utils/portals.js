@@ -18,7 +18,7 @@ export const adminSignInUrl = () => portalUrl('admin', portal ? '/' : '/admin');
 
 export function studentSignInUrl(next) {
   const query = next ? `?${new URLSearchParams({ next })}` : '';
-  return studentUrl(`${portal ? '/' : '/question-bank'}${query}`);
+  return studentUrl(portal ? `/${query}` : `/question-bank${query}#student-login`);
 }
 
 export function studentDestination() {

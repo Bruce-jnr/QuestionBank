@@ -6,6 +6,7 @@ const express = require('express');
 process.env.JWT_SECRET = 'unit-test-secret-for-session-version-verification';
 const prisma = {
   admin: { findUnique: mock.fn(), findFirst: mock.fn(), updateMany: mock.fn() },
+  adminAuditLog: { create: mock.fn(), findMany: mock.fn(async () => []) },
   student: { findUnique: mock.fn() },
   category: { findMany: mock.fn() },
   comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
@@ -127,6 +128,15 @@ test('a verified recovery address replaces the old address and revokes existing 
     data: { email, session_version: { increment: 1 } },
   });
   assert.equal(sendEmail.mock.calls[1].arguments[0].to, admin.email);
+  const [auditEntry] = prisma.adminAuditLog.create.mock.calls.at(-1).arguments;
+  assert.deepEqual(auditEntry.data, {
+    admin_id: admin.id,
+    admin_username: req.user.username,
+    action: 'recovery_email_changed',
+    resource: 'account',
+    target_id: String(admin.id),
+    item_count: null,
+  });
 });
 
 test('public study topics select distribution data and respect parent publication', async () => {
@@ -182,7 +192,7 @@ test('Railway rate limits use independent edge addresses when enabled', (context
   assert.equal(res.statusCode, 429);
 });
 
-test('Express keeps public categories and admin comment moderation on their original paths', async (context) => {
+test('Express protects and paginates the audit log for admin changes', async (context) => {
   const app = express();
   mountExpressRoutes(app);
   app.use((_req, res) => res.sendStatus(404));
@@ -216,6 +226,48 @@ test('Express keeps public categories and admin comment moderation on their orig
   assert.deepEqual((await moderation.json()).comment, { id: 31, status: 'approved' });
   const [update] = prisma.comment.updateMany.mock.calls[0].arguments;
   assert.deepEqual(update, { where: { id: 31 }, data: { status: 'approved' } });
+  const [auditEntry] = prisma.adminAuditLog.create.mock.calls.at(-1).arguments;
+  assert.deepEqual(auditEntry.data, {
+    admin_id: 1,
+    admin_username: 'test-admin',
+    action: 'approved',
+    resource: 'comment',
+    target_id: '31',
+    item_count: null,
+  });
+
+  const auditUrl = `${base}/api/admin/audit-log?resource=comment&before=100`;
+  const noSession = await fetch(auditUrl);
+  assert.equal(noSession.status, 401);
+  await noSession.arrayBuffer();
+  const studentAuthorization = `Bearer ${generateStudentToken('student-id', 'student@example.com', 3)}`;
+  const student = await fetch(auditUrl, { headers: { Authorization: studentAuthorization } });
+  assert.equal(student.status, 403);
+  await student.arrayBuffer();
+
+  const rows = Array.from({ length: 26 }, (_, index) => ({
+    id: 99 - index,
+    admin_username: 'test-admin',
+    action: 'approved',
+    resource: 'comment',
+    target_id: '31',
+    item_count: null,
+    created_at: new Date('2026-12-01T00:00:00Z'),
+  }));
+  prisma.adminAuditLog.findMany.mock.mockImplementation(async () => rows);
+  const audit = await fetch(auditUrl, { headers: { Authorization: authorization } });
+  assert.equal(audit.status, 200);
+  assert.equal(audit.headers.get('cache-control'), 'no-store');
+  const auditBody = await audit.json();
+  assert.equal(auditBody.entries.length, 25);
+  assert.equal(auditBody.nextCursor, 75);
+  const [query] = prisma.adminAuditLog.findMany.mock.calls.at(-1).arguments;
+  assert.deepEqual(query.where, { id: { lt: 100 }, resource: 'comment' });
+  assert.equal(query.take, 26);
+
+  const invalid = await fetch(`${base}/api/admin/audit-log?before=invalid`, { headers: { Authorization: authorization } });
+  assert.equal(invalid.status, 400);
+  await invalid.arrayBuffer();
 
   const unsupported = await fetch(`${base}/api/comments/31/status`, { headers: { Authorization: authorization } });
   assert.equal(unsupported.status, 404);

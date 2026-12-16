@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
+const { auditChange } = require('../services/adminAuditService');
 const { hasPremiumAccess } = require('../utils/studentAccess');
 const {
   comparePassword,
@@ -110,18 +111,19 @@ async function createStudent(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const student = await prisma.student.create({
+    const password = await hashPassword(result.data.password);
+    const student = await auditChange(req.user, { action: 'created', resource: 'student' }, (tx) => tx.student.create({
       data: {
         full_name: result.data.name,
         email: result.data.email.toLowerCase(),
-        password: await hashPassword(result.data.password),
+        password,
         access_tier: result.data.accessTier,
         premium_until: result.data.accessTier === 'PREMIUM' && result.data.premiumUntil
           ? new Date(result.data.premiumUntil)
           : null,
         created_by: req.user.userId,
       },
-    });
+    }));
     return res.status(201).json({ student: publicStudent(student) });
   } catch (error) {
     if (error.code === 'P2002') {
@@ -137,7 +139,8 @@ async function updateStudent(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    const student = await prisma.student.update({
+    const action = { DISABLED: 'disabled', ACTIVE: 'enabled' }[result.data.status] || 'updated';
+    const student = await auditChange(req.user, { action, resource: 'student' }, (tx) => tx.student.update({
       where: { id: req.params.id },
       data: {
         ...(result.data.name ? { full_name: result.data.name } : {}),
@@ -152,7 +155,7 @@ async function updateStudent(req, res) {
           : {}),
         ...(result.data.accessTier === 'FREE' ? { premium_until: null } : {}),
       },
-    });
+    }));
     return res.json({ student: publicStudent(student) });
   } catch (error) {
     if (error.code === 'P2002') {
@@ -169,14 +172,15 @@ async function resetStudentPassword(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-    await prisma.student.update({
+    const password = await hashPassword(result.data.password);
+    await auditChange(req.user, { action: 'password_reset', resource: 'student' }, (tx) => tx.student.update({
       where: { id: req.params.id },
       data: {
-        password: await hashPassword(result.data.password),
+        password,
         must_change_password: true,
         session_version: { increment: 1 },
       },
-    });
+    }));
     return res.json({ success: true });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Student not found' });
@@ -187,7 +191,9 @@ async function resetStudentPassword(req, res) {
 
 async function deleteStudent(req, res) {
   try {
-    await prisma.student.delete({ where: { id: req.params.id } });
+    await auditChange(req.user, { action: 'deleted', resource: 'student' }, (tx) => (
+      tx.student.delete({ where: { id: req.params.id } })
+    ));
     return res.json({ success: true });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Student not found' });

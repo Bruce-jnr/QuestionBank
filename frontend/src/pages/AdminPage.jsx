@@ -50,9 +50,10 @@ export default function AdminPage() {
           />
         ) : (
           <form className="stacked-form" onSubmit={submit}>
-            <span className="category-label">Administrator</span>
-            <h1>Welcome back</h1>
-            <p>Sign in to manage NCLEX resources.</p>
+            <div>
+              <h1>Admin sign in</h1>
+              <p>Sign in to manage NCLEX resources.</p>
+            </div>
             <label>
               Username
               <input

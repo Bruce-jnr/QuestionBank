@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
+import AdminRecordDetails from './AdminRecordDetails';
 import { clientNeeds, questionTypes } from '../data/studyQuestions';
 import {
   archiveQuestion,
@@ -433,69 +434,79 @@ export default function QuestionBankPanel() {
           </div>
         </form>
         <div className="dashboard-table-wrap">
-          <table className="dashboard-table question-table">
+          <table className="dashboard-table question-table admin-record-table">
             <thead>
               <tr>
-                <th>Question</th>
-                <th>Category</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Access</th>
-                <th>Actions</th>
+                <th scope="col">Question</th>
+                <th className="record-desktop" scope="col">Category</th>
+                <th className="record-desktop" scope="col">Type</th>
+                <th className="record-desktop" scope="col">Status</th>
+                <th className="record-desktop" scope="col">Access</th>
+                <th scope="col">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {questions.map((question) => (
-                <tr key={question.id}>
-                  <td>
-                    <strong>{question.stem}</strong>
-                    <small>{question.prompt}</small>
-                  </td>
-                  <td>
-                    {clientNeeds.find(
-                      ([value]) => value === question.client_need,
-                    )?.[1] || question.client_need}
-                  </td>
-                  <td>{question.question_type.replaceAll('_', ' ')}</td>
-                  <td>
-                    <span className={`status ${question.status.toLowerCase()}`}>
-                      {question.status}
-                    </span>
-                  </td>
-                  <td><span className={`access-tier ${question.access_tier === 'PREMIUM' ? 'premium' : 'free'}`}>{question.access_tier === 'PREMIUM' && <ActionIcon name="diamond" size={12} />}{question.access_tier === 'PREMIUM' ? 'Premium' : 'Free'}</span></td>
-                  <td>
-                    <div className="dashboard-actions">
-                      <button
-                        aria-label="Edit question"
-                        className="icon-button"
-                        onClick={() => openEditor(question)}
-                        title="Edit question"
-                        type="button"
-                      >
-                        <ActionIcon name="edit" />
-                      </button>
-                      <button
-                        className="delete-action"
-                        aria-busy={archivingId === question.id}
-                        disabled={
-                          question.status === 'ARCHIVED' || archivingId !== null
-                        }
-                        onClick={() => archive(question)}
-                        aria-label="Archive question"
-                        title="Archive question"
-                        type="button"
-                      >
-                        <ButtonLoader
-                          loading={archivingId === question.id}
-                          loadingText="Archiving..."
+              {questions.map((question) => {
+                const category = clientNeeds.find(([value]) => value === question.client_need)?.[1] || question.client_need;
+                const type = question.question_type.replaceAll('_', ' ');
+                const premium = question.access_tier === 'PREMIUM';
+                const status = <span className={`status ${question.status.toLowerCase()}`}>{question.status}</span>;
+                const access = (
+                  <span className={`access-tier ${premium ? 'premium' : 'free'}`}>
+                    {premium && <ActionIcon name="diamond" size={12} />}
+                    {premium ? 'Premium' : 'Free'}
+                  </span>
+                );
+                const archiveAction = (
+                  <button
+                    aria-busy={archivingId === question.id}
+                    aria-label="Archive question"
+                    className="delete-action"
+                    disabled={question.status === 'ARCHIVED' || archivingId !== null}
+                    onClick={() => archive(question)}
+                    title="Archive question"
+                    type="button"
+                  >
+                    <ButtonLoader loading={archivingId === question.id} loadingText="Archiving...">
+                      <ActionIcon name="archive" />
+                      <span className="record-mobile">Archive</span>
+                    </ButtonLoader>
+                  </button>
+                );
+                return (
+                  <tr key={question.id}>
+                    <td>
+                      <strong>{question.stem}</strong>
+                      <small className="record-desktop">{question.prompt}</small>
+                      <div className="record-mobile admin-record-status">{status}</div>
+                      <AdminRecordDetails fields={[
+                        ['Prompt', question.prompt], ['Category', category], ['Type', type], ['Access', access],
+                      ].filter(([, value]) => value)}>
+                        {archiveAction}
+                      </AdminRecordDetails>
+                    </td>
+                    <td className="record-desktop">{category}</td>
+                    <td className="record-desktop">{type}</td>
+                    <td className="record-desktop">{status}</td>
+                    <td className="record-desktop">{access}</td>
+                    <td>
+                      <div className="dashboard-actions">
+                        <button
+                          aria-label="Edit question"
+                          className="icon-button admin-record-action"
+                          onClick={() => openEditor(question)}
+                          title="Edit question"
+                          type="button"
                         >
-                          <ActionIcon name="archive" />
-                        </ButtonLoader>
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                          <ActionIcon name="edit" />
+                          <span className="record-mobile">Edit</span>
+                        </button>
+                        <div className="record-desktop admin-record-actions">{archiveAction}</div>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
           {loading ? (

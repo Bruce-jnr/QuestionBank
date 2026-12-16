@@ -377,3 +377,17 @@ model PasswordResetOtp {
   @@index([expires_at])
   @@map("password_reset_otps")
 }
+
+model AdminAuditLog {
+  id             Int      @id @default(autoincrement())
+  admin_id       Int
+  admin_username String   @db.VarChar(255)
+  action         String   @db.VarChar(40)
+  resource       String   @db.VarChar(40)
+  target_id      String?  @db.VarChar(36)
+  item_count     Int?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([resource, id])
+  @@map("admin_audit_logs")
+}

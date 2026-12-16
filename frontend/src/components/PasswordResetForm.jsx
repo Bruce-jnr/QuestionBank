@@ -45,7 +45,6 @@ export default function PasswordResetForm({ accountType, onCancel }) {
 
   if (step === 'complete') return (
     <div className="password-reset-complete">
-      <span className="category-label">Password updated</span>
       <h2>Reset complete</h2>
       <p className="success-text">{notice}</p>
       <button onClick={onCancel} type="button">Return to sign in</button>
@@ -54,7 +53,6 @@ export default function PasswordResetForm({ accountType, onCancel }) {
 
   return (
     <form className="password-reset-form stacked-form" onSubmit={step === 'request' ? requestCode : resetPassword}>
-      <span className="category-label">Account recovery</span>
       <h2>Reset your password</h2>
       <p>{step === 'request' ? 'Enter the email address on your account.' : 'Enter the six-digit code sent to your email.'}</p>
       <label>Email address<input autoComplete="email" disabled={loading || step === 'reset'} name="email" onChange={(event) => setForm({ ...form, email: event.target.value })} required type="email" value={form.email} /></label>

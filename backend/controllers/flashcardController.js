@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
+const { auditChange } = require('../services/adminAuditService');
 
 const cardSchema = z.object({
   prompt: z.string().trim().min(1, 'Each card needs a prompt').max(1000),
@@ -88,17 +89,17 @@ async function saveDeck(req, res) {
   const select = { ...deckSummary, cards: orderedCards };
 
   try {
-    const deck = req.params.id
-      ? await prisma.$transaction(async (transaction) => {
-        await transaction.flashcardDeck.update({ where: { id: req.params.id }, data });
-        await transaction.flashcard.deleteMany({ where: { deck_id: req.params.id } });
-        return transaction.flashcardDeck.update({
-          where: { id: req.params.id },
-          data: { cards: { create: cardRows } },
-          select,
-        });
-      })
-      : await prisma.flashcardDeck.create({ data: { ...data, cards: { create: cardRows } }, select });
+    const id = req.params.id;
+    const deck = await auditChange(req.user, { action: id ? 'updated' : 'created', resource: 'flashcard' }, async (tx) => {
+      if (!id) return tx.flashcardDeck.create({ data: { ...data, cards: { create: cardRows } }, select });
+      await tx.flashcardDeck.update({ where: { id }, data });
+      await tx.flashcard.deleteMany({ where: { deck_id: id } });
+      return tx.flashcardDeck.update({
+        where: { id },
+        data: { cards: { create: cardRows } },
+        select,
+      });
+    });
     return res.status(req.params.id ? 200 : 201).json({ deck: serializeDeck(deck) });
   } catch (error) {
     if (error.code === 'P2025') return res.status(404).json({ error: 'Flashcard deck not found' });

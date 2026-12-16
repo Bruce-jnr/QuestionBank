@@ -55,7 +55,7 @@ export default function AdminAccountPanel({ onSignOut }) {
       <div className="dashboard-heading"><h1>Account</h1></div>
       {error && <p className="error-text" role="alert">{error}</p>}
       {profile ? (
-        <>
+        <div className="account-forms">
           <form key={pendingEmail ? 'confirm' : 'email'} className="dashboard-panel stacked-form" onSubmit={save}>
             <h2>Recovery email</h2>
             {pendingEmail ? (
@@ -68,7 +68,7 @@ export default function AdminAccountPanel({ onSignOut }) {
             )}
             <label>Current password<input autoComplete="current-password" name="currentPassword" required type="password" /></label>
             <button disabled={busy} type="submit"><ButtonLoader loading={busy} loadingText="Saving…">{pendingEmail ? 'Confirm email' : 'Send verification code'}</ButtonLoader></button>
-            {pendingEmail && <button disabled={busy} onClick={() => setPendingEmail('')} type="button">Use a different email</button>}
+            {pendingEmail && <button className="text-button" disabled={busy} onClick={() => setPendingEmail('')} type="button">Use a different email</button>}
           </form>
           <form className="dashboard-panel stacked-form" onSubmit={save}>
             <h2>Change password</h2>
@@ -76,7 +76,7 @@ export default function AdminAccountPanel({ onSignOut }) {
             <label>New password<input autoComplete="new-password" minLength={8} name="newPassword" required type="password" /></label>
             <button disabled={busy} type="submit"><ButtonLoader loading={busy} loadingText="Saving…">Change password</ButtonLoader></button>
           </form>
-        </>
+        </div>
       ) : !error && <p role="status">Loading account…</p>}
     </section>
   );
