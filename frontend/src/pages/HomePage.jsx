@@ -140,9 +140,11 @@ export default function HomePage() {
                 <tr key={topic.id}>
                   <td>{topic.name}</td>
                   <td>
-                    <span>{topic.distribution}%</span>
-                    <div>
-                      <i style={{ width: `${topic.distribution * 4}%` }} />
+                    <div className="subject-distribution-value">
+                      <span>{topic.distribution}%</span>
+                      <div aria-hidden="true" className="subject-distribution-track">
+                        <i style={{ width: `${topic.distribution * 4}%` }} />
+                      </div>
                     </div>
                   </td>
                 </tr>

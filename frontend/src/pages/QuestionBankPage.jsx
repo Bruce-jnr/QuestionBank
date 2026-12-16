@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import PublicLayout from '../components/PublicLayout';
 import GuestQuestionPreview from '../components/GuestQuestionPreview';
-import StudentSignInForm from '../components/StudentSignInForm';
-import { portal, studentSignInUrl } from '../utils/portals';
+import { studentSignInUrl } from '../utils/portals';
 
 export default function QuestionBankPage() {
   useEffect(() => {
     if (window.location.hash === '#student-login') {
-      document.getElementById('student-login')?.focus();
+      const next = new URLSearchParams(window.location.search).get('next');
+      window.location.replace(studentSignInUrl(next));
     }
   }, []);
 
@@ -22,16 +22,11 @@ export default function QuestionBankPage() {
           </p>
           <div className="question-bank-actions">
             <a className="primary-button" href="#guest-practice">Try free questions</a>
-            <a className="question-bank-sign-in" href={portal === 'public' ? studentSignInUrl() : '#student-login'}>Student sign-in</a>
+            <a className="question-bank-sign-in" href={studentSignInUrl()}>Student sign-in</a>
           </div>
         </div>
       </section>
       <GuestQuestionPreview />
-      {portal !== 'public' && (
-        <section aria-label="Student sign-in" className="student-login-card" id="student-login" tabIndex={-1}>
-          <StudentSignInForm />
-        </section>
-      )}
       <section className="page-section question-features">
         <div className="centered-heading">
           <h2>A focused study experience</h2>

@@ -4,15 +4,14 @@ import PasswordResetForm from './PasswordResetForm';
 import { studentLogin, verifyStudentSession } from '../services/api';
 import { studentDestination } from '../utils/portals';
 
-export default function StudentSignInForm({ standalone = false }) {
+export default function StudentSignInForm() {
   const [credentials, setCredentials] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
-  const Heading = standalone ? 'h1' : 'h2';
 
   useEffect(() => {
-    if (!standalone || !localStorage.getItem('studentToken')) return;
+    if (!localStorage.getItem('studentToken')) return;
     let active = true;
     verifyStudentSession()
       .then(() => {
@@ -25,7 +24,7 @@ export default function StudentSignInForm({ standalone = false }) {
         }
       });
     return () => { active = false; };
-  }, [standalone]);
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -49,7 +48,7 @@ export default function StudentSignInForm({ standalone = false }) {
   return (
     <form className="stacked-form" onSubmit={submit}>
       <div>
-        <Heading>Sign in to study</Heading>
+        <h1>Sign in to study</h1>
         <p>Use the account provided by your administrator.</p>
       </div>
       <label>

@@ -6,7 +6,7 @@ export default function StudentSignInPage() {
   return (
     <main className="auth-page">
       <a className="brand" href={publicUrl('/')}><LogoMark /><span>CBRUCENCLEX</span></a>
-      <div className="auth-card"><StudentSignInForm standalone /></div>
+      <div className="auth-card"><StudentSignInForm /></div>
       <a href={publicUrl('/question-bank')}>Try the free Question Bank</a>
     </main>
   );

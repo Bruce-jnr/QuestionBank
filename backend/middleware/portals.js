@@ -1,5 +1,5 @@
 const adminPaths = new Set(['/admin', '/dashboard']);
-const studentPaths = new Set(['/student-area', '/study-session']);
+const studentPaths = new Set(['/student-sign-in', '/student-area', '/study-session']);
 const adminApi = new Set([
   'admin', 'auth', 'categories', 'comments', 'posts', 'question-images',
   'questions', 'settings', 'students', 'study-content', 'upload',
@@ -69,7 +69,7 @@ function routePortals(value, { development = false } = {}) {
     const pathname = canonicalPath.replace(/\/+$/, '').replace(/\.html$/, '') || '/';
     const target = pagePortal(portal, pathname);
     const destination = ((target === 'admin' && pathname === '/admin')
-      || (target === 'student' && pathname === '/question-bank')) ? '/' : pathname;
+      || (target === 'student' && ['/student-sign-in', '/question-bank'].includes(pathname))) ? '/' : pathname;
     if (target === portal && destination === pathname) return next();
 
     const url = new URL(`${scheme}://${hosts[target]}${port}`);

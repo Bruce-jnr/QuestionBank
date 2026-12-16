@@ -1,19 +1,24 @@
 :root {
   --font-body: 'Poppins', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Oswald', 'Arial Narrow', var(--font-body);
-  --primary: #155ea8;
-  --primary-dark: #104a84;
-  --primary-soft: #eaf3fb;
-  --ink: #132b3f;
-  --body: #354d60;
-  --muted: #536a7e;
-  --navy: #10283b;
-  --on-navy: #c4d8e8;
-  --line: #d7e2eb;
-  --control-line: #aabecf;
+  --brand-dark: #330072;
+  --primary: #8c0dce;
+  --primary-dark: var(--brand-dark);
+  --primary-soft: #f3e9fb;
+  --brand-raised: #420f7b;
+  --on-brand-dark: #e6d5f7;
+  --accent-orange: #ec5f0a;
+  --accent-gold: #f3b33e;
+  --gold-soft: #fff3dd;
+  --gold-ink: #553400;
+  --ink: #251336;
+  --body: #3c2d4b;
+  --muted: #645373;
+  --line: #e4d8ee;
+  --control-line: #9278a9;
   --surface: #ffffff;
-  --soft: #edf2f6;
-  --page: #f6f8fb;
+  --soft: #f3eef7;
+  --page: #fbf8fd;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -88,7 +93,7 @@ button {
 }
 
 ::selection {
-  color: var(--navy);
+  color: var(--brand-dark);
   background: var(--primary-soft);
 }
 

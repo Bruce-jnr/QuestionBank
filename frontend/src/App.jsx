@@ -38,7 +38,7 @@ const publicRoutes = {
 
 const adminRoutes = { '/': AdminPage, '/dashboard': DashboardPage };
 const studentRoutes = { '/': StudentSignInPage, '/student-area': StudentAreaPage, '/study-session': StudySessionPage };
-const localRoutes = { ...publicRoutes, '/admin': AdminPage, '/dashboard': DashboardPage, '/student-area': StudentAreaPage, '/study-session': StudySessionPage };
+const localRoutes = { ...publicRoutes, '/admin': AdminPage, '/dashboard': DashboardPage, '/student-sign-in': StudentSignInPage, '/student-area': StudentAreaPage, '/study-session': StudySessionPage };
 
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '').replace(/\.html$/, '') || '/';

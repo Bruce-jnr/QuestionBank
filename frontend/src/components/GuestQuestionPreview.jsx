@@ -3,7 +3,7 @@ import ButtonLoader from './ButtonLoader';
 import DragDropAnswer from './DragDropAnswer';
 import { clientNeeds as clientNeedOptions, questionTypes as questionTypeOptions } from '../data/studyQuestions';
 import MatrixAnswer from './MatrixAnswer';
-import { portal, studentSignInUrl } from '../utils/portals';
+import { studentSignInUrl } from '../utils/portals';
 import {
   getGuestQuestionAvailability,
   startGuestQuestionPreview,
@@ -156,7 +156,7 @@ export default function GuestQuestionPreview() {
           <p>Your free preview is not saved. Sign in for complete sessions, progress tracking, and the full premium question bank.</p>
           <div className="guest-result-actions">
             <button onClick={restart} type="button">Try another free set</button>
-            <a href={portal === 'public' ? studentSignInUrl() : '#student-login'}>Student sign in</a>
+            <a href={studentSignInUrl()}>Student sign-in</a>
             <a className="secondary" href="/pricing">View plans</a>
           </div>
         </div>
