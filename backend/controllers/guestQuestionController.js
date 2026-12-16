@@ -1,22 +1,28 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
-const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
+const {
+  clientNeeds,
+  questionTypes,
+  sampleQuestions,
+  studyQuestion,
+} = require('../utils/studyQuestions');
 
 const defaultQuestionCount = 5;
 
 const startSchema = z.object({
   clientNeed: z.enum(clientNeeds).nullable().optional(),
   questionType: z.enum(questionTypes).nullable().optional(),
-  questionCount: z.union([z.number(), z.string().trim().regex(/^\d+$/).transform(Number)])
-    .pipe(z.number().int().min(1)).optional(),
+  questionCount: z
+    .union([z.number(), z.string().trim().regex(/^\d+$/).transform(Number)])
+    .pipe(z.number().int().min(1))
+    .optional(),
 });
 
 const answerSchema = z.object({
   questionId: z.string().uuid(),
   selected: z.array(z.string()).min(1),
 });
-
 
 async function getAvailability(req, res) {
   try {
@@ -37,29 +43,55 @@ async function getAvailability(req, res) {
     });
   } catch (error) {
     console.error('Guest question availability error:', error);
-    return res.status(500).json({ error: 'Unable to load guest question availability' });
+    return res
+      .status(500)
+      .json({ error: 'Unable to load guest question availability' });
   }
 }
 
 async function startPreview(req, res) {
   const result = startSchema.safeParse(req.body);
-  if (!result.success) return res.status(400).json({ error: result.error.issues[0]?.message || 'Invalid selection' });
+  if (!result.success)
+    return res
+      .status(400)
+      .json({ error: result.error.issues[0]?.message || 'Invalid selection' });
 
   try {
     const questions = await prisma.question.findMany({
       where: {
         status: 'PUBLISHED',
         access_tier: 'FREE',
-        ...(result.data.clientNeed ? { client_need: result.data.clientNeed } : {}),
-        ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
+        ...(result.data.clientNeed
+          ? { client_need: result.data.clientNeed }
+          : {}),
+        ...(result.data.questionType
+          ? { question_type: result.data.questionType }
+          : {}),
       },
-      select: { id: true, stem: true, prompt: true, options: true, content: true, client_need: true, question_type: true },
+      select: {
+        id: true,
+        stem: true,
+        prompt: true,
+        options: true,
+        content: true,
+        client_need: true,
+        question_type: true,
+      },
     });
     const availableCount = questions.length;
-    if (!availableCount) return res.status(409).json({ error: 'No free questions are available for this selection' });
-    const questionCount = result.data.questionCount ?? Math.min(defaultQuestionCount, availableCount);
+    if (!availableCount)
+      return res
+        .status(409)
+        .json({ error: 'No free questions are available for this selection' });
+    const questionCount =
+      result.data.questionCount ??
+      Math.min(defaultQuestionCount, availableCount);
     if (questionCount > availableCount) {
-      return res.status(409).json({ error: `Enter a whole number from 1 to ${availableCount} for this selection` });
+      return res
+        .status(409)
+        .json({
+          error: `Enter a whole number from 1 to ${availableCount} for this selection`,
+        });
     }
     const selected = sampleQuestions(questions, questionCount);
     return res.json({ questions: selected.map(studyQuestion) });
@@ -71,7 +103,10 @@ async function startPreview(req, res) {
 
 async function submitAnswer(req, res) {
   const result = answerSchema.safeParse(req.body);
-  if (!result.success) return res.status(400).json({ error: result.error.issues[0]?.message || 'Invalid answer' });
+  if (!result.success)
+    return res
+      .status(400)
+      .json({ error: result.error.issues[0]?.message || 'Invalid answer' });
 
   try {
     const question = await prisma.question.findFirst({
@@ -81,7 +116,8 @@ async function submitAnswer(req, res) {
         access_tier: 'FREE',
       },
     });
-    if (!question) return res.status(404).json({ error: 'Free question not found' });
+    if (!question)
+      return res.status(404).json({ error: 'Free question not found' });
     const score = calculateScore(
       question.scoring_method,
       result.data.selected,

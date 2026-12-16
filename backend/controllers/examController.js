@@ -1,8 +1,16 @@
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
-const { clientNeeds, questionTypes, sampleQuestions, studyQuestion } = require('../utils/studyQuestions');
-const { publishedClinicalTopicWhere, topicIdSchema } = require('../utils/studyTopics');
+const {
+  clientNeeds,
+  questionTypes,
+  sampleQuestions,
+  studyQuestion,
+} = require('../utils/studyQuestions');
+const {
+  publishedClinicalTopicWhere,
+  topicIdSchema,
+} = require('../utils/studyTopics');
 
 const startSchema = z.object({
   mode: z.enum(['PRACTICE', 'TEST']),
@@ -18,9 +26,10 @@ const answerSchema = z.object({
   timeSpentSec: z.coerce.number().int().min(0).max(86400).default(0),
 });
 
-
 function validationError(res, result) {
-  return res.status(400).json({ error: result.error.issues[0]?.message || 'Invalid request' });
+  return res
+    .status(400)
+    .json({ error: result.error.issues[0]?.message || 'Invalid request' });
 }
 
 async function loadOwnedSession(sessionId, studentId) {
@@ -37,7 +46,9 @@ async function loadOwnedSession(sessionId, studentId) {
 }
 
 function sessionPayload(session) {
-  const answers = new Map(session.answers.map((answer) => [answer.question_id, answer]));
+  const answers = new Map(
+    session.answers.map((answer) => [answer.question_id, answer]),
+  );
   return {
     id: session.id,
     mode: session.mode,
@@ -52,18 +63,27 @@ function sessionPayload(session) {
     completedAt: session.completed_at,
     questions: session.session_questions.map(({ position, question }) => {
       const answer = answers.get(question.id);
-      const reveal = session.is_completed || (session.mode === 'PRACTICE' && Boolean(answer));
+      const reveal =
+        session.is_completed ||
+        (session.mode === 'PRACTICE' && Boolean(answer));
       return {
         ...studyQuestion(question),
-        ...(reveal ? { correctAnswers: question.correct_answers, rationale: question.rationale } : {}),
+        ...(reveal
+          ? {
+              correctAnswers: question.correct_answers,
+              rationale: question.rationale,
+            }
+          : {}),
         position,
-        answer: answer ? {
-          selected: answer.selected,
-          isCorrect: reveal ? answer.is_correct : undefined,
-          pointsEarned: reveal ? answer.points_earned : undefined,
-          pointsPossible: reveal ? answer.points_possible : undefined,
-          timeSpentSec: answer.time_spent_sec,
-        } : null,
+        answer: answer
+          ? {
+              selected: answer.selected,
+              isCorrect: reveal ? answer.is_correct : undefined,
+              pointsEarned: reveal ? answer.points_earned : undefined,
+              pointsPossible: reveal ? answer.points_possible : undefined,
+              timeSpentSec: answer.time_spent_sec,
+            }
+          : null,
       };
     }),
   };
@@ -75,21 +95,40 @@ async function startSession(req, res) {
 
   try {
     const { topicId } = result.data;
-    const topic = topicId ? await prisma.category.findFirst({
-      where: { id: topicId, ...publishedClinicalTopicWhere }, select: { name: true },
-    }) : null;
-    if (topicId && !topic) return res.status(404).json({ error: 'This clinical topic is unavailable' });
+    const topic = topicId
+      ? await prisma.category.findFirst({
+          where: { id: topicId, ...publishedClinicalTopicWhere },
+          select: { name: true },
+        })
+      : null;
+    if (topicId && !topic)
+      return res
+        .status(404)
+        .json({ error: 'This clinical topic is unavailable' });
     const where = {
       status: 'PUBLISHED',
       ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}),
-      ...(result.data.clientNeed ? { client_need: result.data.clientNeed } : {}),
-      ...(result.data.questionType ? { question_type: result.data.questionType } : {}),
-      ...(topicId ? { topic_id: topicId, topic: publishedClinicalTopicWhere } : {}),
+      ...(result.data.clientNeed
+        ? { client_need: result.data.clientNeed }
+        : {}),
+      ...(result.data.questionType
+        ? { question_type: result.data.questionType }
+        : {}),
+      ...(topicId
+        ? { topic_id: topicId, topic: publishedClinicalTopicWhere }
+        : {}),
     };
-    const available = await prisma.question.findMany({ where, select: { id: true } });
+    const available = await prisma.question.findMany({
+      where,
+      select: { id: true },
+    });
     const selected = sampleQuestions(available, result.data.questionCount);
     if (!selected.length) {
-      return res.status(409).json({ error: 'No published questions are available for this selection' });
+      return res
+        .status(409)
+        .json({
+          error: 'No published questions are available for this selection',
+        });
     }
 
     const session = await prisma.examSession.create({
@@ -100,7 +139,10 @@ async function startSession(req, res) {
         topic_name: topic?.name || null,
         question_count: selected.length,
         session_questions: {
-          create: selected.map(({ id }, index) => ({ question_id: id, position: index + 1 })),
+          create: selected.map(({ id }, index) => ({
+            question_id: id,
+            position: index + 1,
+          })),
         },
       },
     });
@@ -120,7 +162,8 @@ async function startSession(req, res) {
 async function getSession(req, res) {
   try {
     const session = await loadOwnedSession(req.params.id, req.user.userId);
-    if (!session) return res.status(404).json({ error: 'Study session not found' });
+    if (!session)
+      return res.status(404).json({ error: 'Study session not found' });
     return res.json({ session: sessionPayload(session) });
   } catch (error) {
     console.error('Get session error:', error);
@@ -136,8 +179,12 @@ async function submitAnswer(req, res) {
     const session = await prisma.examSession.findFirst({
       where: { id: req.params.id, student_id: req.user.userId },
     });
-    if (!session) return res.status(404).json({ error: 'Study session not found' });
-    if (session.is_completed) return res.status(409).json({ error: 'This session is already complete' });
+    if (!session)
+      return res.status(404).json({ error: 'Study session not found' });
+    if (session.is_completed)
+      return res
+        .status(409)
+        .json({ error: 'This session is already complete' });
 
     const sessionQuestion = await prisma.examSessionQuestion.findUnique({
       where: {
@@ -148,7 +195,10 @@ async function submitAnswer(req, res) {
       },
       include: { question: true },
     });
-    if (!sessionQuestion) return res.status(400).json({ error: 'Question does not belong to this session' });
+    if (!sessionQuestion)
+      return res
+        .status(400)
+        .json({ error: 'Question does not belong to this session' });
 
     const score = calculateScore(
       sessionQuestion.question.scoring_method,
@@ -205,23 +255,38 @@ async function submitAnswer(req, res) {
 async function finalizeSession(req, res) {
   try {
     const session = await loadOwnedSession(req.params.id, req.user.userId);
-    if (!session) return res.status(404).json({ error: 'Study session not found' });
-    if (session.is_completed) return res.json({ session: sessionPayload(session) });
+    if (!session)
+      return res.status(404).json({ error: 'Study session not found' });
+    if (session.is_completed)
+      return res.json({ session: sessionPayload(session) });
 
-    const score = session.answers.reduce((sum, answer) => sum + answer.points_earned, 0);
+    const score = session.answers.reduce(
+      (sum, answer) => sum + answer.points_earned,
+      0,
+    );
     const answeredScores = new Map(
-      session.answers.map((answer) => [answer.question_id, answer.points_possible]),
+      session.answers.map((answer) => [
+        answer.question_id,
+        answer.points_possible,
+      ]),
     );
     const maxScore = session.session_questions.reduce((sum, item) => {
-      if (answeredScores.has(item.question_id)) return sum + answeredScores.get(item.question_id);
-      return sum + calculateScore(
-        item.question.scoring_method,
-        [],
-        item.question.correct_answers,
-        item.question.question_type,
-      ).pointsPossible;
+      if (answeredScores.has(item.question_id))
+        return sum + answeredScores.get(item.question_id);
+      return (
+        sum +
+        calculateScore(
+          item.question.scoring_method,
+          [],
+          item.question.correct_answers,
+          item.question.question_type,
+        ).pointsPossible
+      );
     }, 0);
-    const timeSpentSec = session.answers.reduce((sum, answer) => sum + answer.time_spent_sec, 0);
+    const timeSpentSec = session.answers.reduce(
+      (sum, answer) => sum + answer.time_spent_sec,
+      0,
+    );
 
     await prisma.examSession.update({
       where: { id: session.id },
@@ -249,18 +314,20 @@ async function getHistory(req, res) {
       orderBy: { created_at: 'desc' },
       take: 20,
     });
-    return res.json({ sessions: sessions.map((session) => ({
-      id: session.id,
-      mode: session.mode,
-      clientNeed: session.client_need,
-      topicName: session.topic_name,
-      isCompleted: session.is_completed,
-      score: session.score,
-      maxScore: session.max_score,
-      questionCount: session.question_count,
-      createdAt: session.created_at,
-      completedAt: session.completed_at,
-    })) });
+    return res.json({
+      sessions: sessions.map((session) => ({
+        id: session.id,
+        mode: session.mode,
+        clientNeed: session.client_need,
+        topicName: session.topic_name,
+        isCompleted: session.is_completed,
+        score: session.score,
+        maxScore: session.max_score,
+        questionCount: session.question_count,
+        createdAt: session.created_at,
+        completedAt: session.completed_at,
+      })),
+    });
   } catch (error) {
     console.error('Session history error:', error);
     return res.status(500).json({ error: 'Unable to load session history' });
@@ -269,17 +336,21 @@ async function getHistory(req, res) {
 
 async function deleteSession(req, res) {
   const sessionId = z.string().uuid().safeParse(req.params.id);
-  if (!sessionId.success) return res.status(400).json({ error: 'Invalid session ID' });
+  if (!sessionId.success)
+    return res.status(400).json({ error: 'Invalid session ID' });
 
   try {
     const deleted = await prisma.examSession.deleteMany({
       where: { id: sessionId.data, student_id: req.user.userId },
     });
-    if (!deleted.count) return res.status(404).json({ error: 'Study session not found' });
+    if (!deleted.count)
+      return res.status(404).json({ error: 'Study session not found' });
     return res.json({ message: 'Study session deleted' });
   } catch (error) {
     console.error('Delete session error:', error);
-    return res.status(500).json({ error: 'Unable to delete the study session' });
+    return res
+      .status(500)
+      .json({ error: 'Unable to delete the study session' });
   }
 }
 
@@ -291,18 +362,33 @@ async function getPerformance(req, res) {
           student_id: req.user.userId,
           exam_session: { OR: [{ mode: 'PRACTICE' }, { is_completed: true }] },
         },
-        select: { points_earned: true, points_possible: true, time_spent_sec: true, question: { select: { client_need: true } } },
+        select: {
+          points_earned: true,
+          points_possible: true,
+          time_spent_sec: true,
+          question: { select: { client_need: true } },
+        },
       }),
       prisma.examSession.count({
         where: { student_id: req.user.userId, is_completed: true },
       }),
     ]);
-    const pointsEarned = answers.reduce((sum, answer) => sum + answer.points_earned, 0);
-    const pointsPossible = answers.reduce((sum, answer) => sum + answer.points_possible, 0);
+    const pointsEarned = answers.reduce(
+      (sum, answer) => sum + answer.points_earned,
+      0,
+    );
+    const pointsPossible = answers.reduce(
+      (sum, answer) => sum + answer.points_possible,
+      0,
+    );
     const categoryMap = new Map();
     answers.forEach((answer) => {
       const key = answer.question.client_need;
-      const current = categoryMap.get(key) || { answered: 0, earned: 0, possible: 0 };
+      const current = categoryMap.get(key) || {
+        answered: 0,
+        earned: 0,
+        possible: 0,
+      };
       current.answered += 1;
       current.earned += answer.points_earned;
       current.possible += answer.points_possible;
@@ -312,12 +398,19 @@ async function getPerformance(req, res) {
       performance: {
         questionsAnswered: answers.length,
         completedSessions,
-        accuracy: pointsPossible ? Math.round((pointsEarned / pointsPossible) * 100) : 0,
-        timeSpentSec: answers.reduce((sum, answer) => sum + answer.time_spent_sec, 0),
+        accuracy: pointsPossible
+          ? Math.round((pointsEarned / pointsPossible) * 100)
+          : 0,
+        timeSpentSec: answers.reduce(
+          (sum, answer) => sum + answer.time_spent_sec,
+          0,
+        ),
         categories: [...categoryMap.entries()].map(([clientNeed, values]) => ({
           clientNeed,
           answered: values.answered,
-          accuracy: values.possible ? Math.round((values.earned / values.possible) * 100) : 0,
+          accuracy: values.possible
+            ? Math.round((values.earned / values.possible) * 100)
+            : 0,
         })),
       },
     });
@@ -328,7 +421,10 @@ async function getPerformance(req, res) {
 }
 
 async function getAvailability(req, res) {
-  const topicId = req.query.topicId === undefined ? null : topicIdSchema.safeParse(Number(req.query.topicId));
+  const topicId =
+    req.query.topicId === undefined
+      ? null
+      : topicIdSchema.safeParse(Number(req.query.topicId));
   if (topicId && !topicId.success) return validationError(res, topicId);
   try {
     const hasPremium = req.hasPremiumAccess;
@@ -336,32 +432,61 @@ async function getAvailability(req, res) {
       by: ['client_need', 'question_type', 'access_tier'],
       where: {
         status: 'PUBLISHED',
-        ...(topicId ? { topic_id: topicId.data, topic: publishedClinicalTopicWhere } : {}),
+        ...(topicId
+          ? { topic_id: topicId.data, topic: publishedClinicalTopicWhere }
+          : {}),
       },
       _count: { id: true },
     });
     const summarize = (clientNeed = null, questionType = null) => {
-      const matching = groups.filter((group) => (
-        (!clientNeed || group.client_need === clientNeed)
-        && (!questionType || group.question_type === questionType)
-      ));
-      const free = matching.filter((group) => group.access_tier === 'FREE').reduce((sum, group) => sum + group._count.id, 0);
-      const premium = matching.filter((group) => group.access_tier === 'PREMIUM').reduce((sum, group) => sum + group._count.id, 0);
-      return { free, premium, total: free + premium, available: hasPremium ? free + premium : free, locked: hasPremium ? 0 : premium };
+      const matching = groups.filter(
+        (group) =>
+          (!clientNeed || group.client_need === clientNeed) &&
+          (!questionType || group.question_type === questionType),
+      );
+      const free = matching
+        .filter((group) => group.access_tier === 'FREE')
+        .reduce((sum, group) => sum + group._count.id, 0);
+      const premium = matching
+        .filter((group) => group.access_tier === 'PREMIUM')
+        .reduce((sum, group) => sum + group._count.id, 0);
+      return {
+        free,
+        premium,
+        total: free + premium,
+        available: hasPremium ? free + premium : free,
+        locked: hasPremium ? 0 : premium,
+      };
     };
     return res.json({
       accessTier: hasPremium ? 'PREMIUM' : 'FREE',
       mixed: summarize(),
-      topics: Object.fromEntries(clientNeeds.map((clientNeed) => [clientNeed, summarize(clientNeed)])),
-      questionTypes: Object.fromEntries(questionTypes.map((questionType) => [questionType, summarize(null, questionType)])),
-      filters: Object.fromEntries(clientNeeds.map((clientNeed) => [
-        clientNeed,
-        Object.fromEntries(questionTypes.map((questionType) => [questionType, summarize(clientNeed, questionType)])),
-      ])),
+      topics: Object.fromEntries(
+        clientNeeds.map((clientNeed) => [clientNeed, summarize(clientNeed)]),
+      ),
+      questionTypes: Object.fromEntries(
+        questionTypes.map((questionType) => [
+          questionType,
+          summarize(null, questionType),
+        ]),
+      ),
+      filters: Object.fromEntries(
+        clientNeeds.map((clientNeed) => [
+          clientNeed,
+          Object.fromEntries(
+            questionTypes.map((questionType) => [
+              questionType,
+              summarize(clientNeed, questionType),
+            ]),
+          ),
+        ]),
+      ),
     });
   } catch (error) {
     console.error('Question availability error:', error);
-    return res.status(500).json({ error: 'Unable to load question availability' });
+    return res
+      .status(500)
+      .json({ error: 'Unable to load question availability' });
   }
 }
 

@@ -15,7 +15,9 @@ async function getPostComments(req, res) {
     }
 
     const comments = await Comment.findPublicByPostId(postId);
-    const commentMap = new Map(comments.map((comment) => [comment.id, { ...comment, replies: [] }]));
+    const commentMap = new Map(
+      comments.map((comment) => [comment.id, { ...comment, replies: [] }]),
+    );
     const rootComments = [];
     for (const comment of commentMap.values()) {
       if (comment.parent_id) {
@@ -33,22 +35,36 @@ async function getPostComments(req, res) {
 }
 async function createComment(req, res) {
   try {
-    const { post_id, parent_id, author_name, author_email, content } = req.body ?? {};
-    if (!post_id || typeof author_name !== 'string' || typeof content !== 'string' || !author_name.trim() || !content.trim()) {
+    const { post_id, parent_id, author_name, author_email, content } =
+      req.body ?? {};
+    if (
+      !post_id ||
+      typeof author_name !== 'string' ||
+      typeof content !== 'string' ||
+      !author_name.trim() ||
+      !content.trim()
+    ) {
       return res.status(400).json({
-        error: 'Missing required fields: post_id, author_name, content'
+        error: 'Missing required fields: post_id, author_name, content',
       });
     }
 
     if (content.trim().length < 3) {
       return res.status(400).json({
-        error: 'Comment must be at least 3 characters long'
+        error: 'Comment must be at least 3 characters long',
       });
     }
     if (content.trim().length > 5000 || author_name.trim().length > 100) {
-      return res.status(400).json({ error: 'Comment name or content is too long' });
+      return res
+        .status(400)
+        .json({ error: 'Comment name or content is too long' });
     }
-    if (author_email && (typeof author_email !== 'string' || author_email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(author_email))) {
+    if (
+      author_email &&
+      (typeof author_email !== 'string' ||
+        author_email.length > 255 ||
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(author_email))
+    ) {
       return res.status(400).json({ error: 'Enter a valid email address' });
     }
     const post = await Post.findById(post_id);
@@ -67,7 +83,7 @@ async function createComment(req, res) {
       parent_id: parent_id || null,
       author_name: author_name.trim(),
       author_email: author_email ? author_email.trim() : null,
-      content: content.trim()
+      content: content.trim(),
     });
 
     return res.status(201).json({ comment });
@@ -87,7 +103,8 @@ async function upvoteComment(req, res) {
     const updatedComment = await Comment.upvote(commentId);
     return res.json({ comment: updatedComment });
   } catch (error) {
-    if (error.code === 'P2025') return res.status(404).json({ error: 'Comment not found' });
+    if (error.code === 'P2025')
+      return res.status(404).json({ error: 'Comment not found' });
     console.error('Error upvoting comment:', error);
     return res.status(500).json({ error: 'Internal server error' });
   }
@@ -118,12 +135,16 @@ async function updateCommentStatus(req, res) {
 
     if (!status || !['pending', 'approved', 'rejected'].includes(status)) {
       return res.status(400).json({
-        error: 'Invalid status. Must be: pending, approved, or rejected'
+        error: 'Invalid status. Must be: pending, approved, or rejected',
       });
     }
 
     const action = status === 'pending' ? 'marked_pending' : status;
-    const comment = await auditChange(req.user, { action, resource: 'comment' }, (tx) => Comment.update(commentId, { status }, tx));
+    const comment = await auditChange(
+      req.user,
+      { action, resource: 'comment' },
+      (tx) => Comment.update(commentId, { status }, tx),
+    );
     return res.json({ comment });
   } catch (error) {
     console.error('Error updating comment:', error);
@@ -138,7 +159,11 @@ async function deleteComment(req, res) {
       return res.status(400).json({ error: 'Invalid comment ID' });
     }
 
-    await auditChange(req.user, { action: 'deleted', resource: 'comment', targetId: commentId }, (tx) => Comment.delete(commentId, tx));
+    await auditChange(
+      req.user,
+      { action: 'deleted', resource: 'comment', targetId: commentId },
+      (tx) => Comment.delete(commentId, tx),
+    );
     return res.json({ message: 'Comment deleted successfully' });
   } catch (error) {
     console.error('Error deleting comment:', error);
@@ -152,6 +177,5 @@ module.exports = {
   upvoteComment,
   getAllComments,
   updateCommentStatus,
-  deleteComment
+  deleteComment,
 };
-

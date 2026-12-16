@@ -19,9 +19,16 @@ async function updateSettings(req, res) {
 
     const itemCount = Object.keys(settings).length;
     const updatedSettings = itemCount
-      ? await auditChange(req.user, { action: 'updated', resource: 'settings', itemCount }, (tx) => Setting.updateMultiple(settings, tx))
+      ? await auditChange(
+          req.user,
+          { action: 'updated', resource: 'settings', itemCount },
+          (tx) => Setting.updateMultiple(settings, tx),
+        )
       : await Setting.findAll();
-    return res.json({ message: 'Settings updated successfully', settings: updatedSettings });
+    return res.json({
+      message: 'Settings updated successfully',
+      settings: updatedSettings,
+    });
   } catch (error) {
     console.error('Error updating settings:', error);
     return res.status(500).json({ error: 'Internal server error' });
@@ -30,6 +37,5 @@ async function updateSettings(req, res) {
 
 module.exports = {
   getSettings,
-  updateSettings
+  updateSettings,
 };
-

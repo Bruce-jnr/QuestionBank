@@ -10,7 +10,9 @@ async function getPublishedPosts(req, res) {
       return res.status(400).json({ error: 'Invalid page number' });
     }
     if (isNaN(limit) || limit < 1 || limit > 100) {
-      return res.status(400).json({ error: 'Invalid limit (must be between 1 and 100)' });
+      return res
+        .status(400)
+        .json({ error: 'Invalid limit (must be between 1 and 100)' });
     }
     const result = await Post.findAll({
       page,
@@ -18,7 +20,7 @@ async function getPublishedPosts(req, res) {
       search,
       status: 'published',
       category,
-      featured
+      featured,
     });
 
     return res.json(result);
@@ -71,6 +73,5 @@ async function getPostById(req, res) {
 module.exports = {
   getPublishedPosts,
   getPostBySlug,
-  getPostById
+  getPostById,
 };
-

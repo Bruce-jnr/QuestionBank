@@ -10,7 +10,9 @@ async function getPosts(req, res) {
       return res.status(400).json({ error: 'Invalid page number' });
     }
     if (isNaN(limit) || limit < 1 || limit > 100) {
-      return res.status(400).json({ error: 'Invalid limit (must be between 1 and 100)' });
+      return res
+        .status(400)
+        .json({ error: 'Invalid limit (must be between 1 and 100)' });
     }
 
     const result = await Post.findAll({ page, limit, search, status });
@@ -42,7 +44,15 @@ async function getPost(req, res) {
 async function createPost(req, res) {
   try {
     const body = req.body ?? {};
-    const { title, content, excerpt, category, featured_image, status, featured } = body;
+    const {
+      title,
+      content,
+      excerpt,
+      category,
+      featured_image,
+      status,
+      featured,
+    } = body;
 
     if (!title) {
       return res.status(400).json({ error: 'Title is required' });
@@ -57,25 +67,37 @@ async function createPost(req, res) {
     }
 
     const action = status === 'published' ? 'published' : 'created';
-    const post = await auditChange(req.user, { action, resource: 'post' }, async (tx) => {
-      const postId = await Post.create({
-        title,
-        slug,
-        content: content || '',
-        excerpt: excerpt || '',
-        category: category || null,
-        author_id: req.user.userId,
-        featured_image: featured_image || null,
-        status: status || 'draft',
-        featured: featured || false,
-      }, tx);
-      return Post.findById(postId, tx);
-    });
+    const post = await auditChange(
+      req.user,
+      { action, resource: 'post' },
+      async (tx) => {
+        const postId = await Post.create(
+          {
+            title,
+            slug,
+            content: content || '',
+            excerpt: excerpt || '',
+            category: category || null,
+            author_id: req.user.userId,
+            featured_image: featured_image || null,
+            status: status || 'draft',
+            featured: featured || false,
+          },
+          tx,
+        );
+        return Post.findById(postId, tx);
+      },
+    );
     return res.status(201).json({ post, message: 'Post created successfully' });
   } catch (error) {
     console.error('Error creating post:', error);
     if (error.code === 'P2002') {
-      return res.status(400).json({ error: 'A post with this slug already exists. Please use a different title or slug.' });
+      return res
+        .status(400)
+        .json({
+          error:
+            'A post with this slug already exists. Please use a different title or slug.',
+        });
     }
 
     return res.status(500).json({ error: 'Internal server error' });
@@ -98,11 +120,20 @@ async function updatePost(req, res) {
       }
     }
 
-    const action = body.status === 'published' ? 'published' : body.status === 'draft' ? 'drafted' : 'updated';
-    const post = await auditChange(req.user, { action, resource: 'post', targetId: id }, async (tx) => {
-      if (!await Post.update(id, body, tx)) return null;
-      return Post.findById(id, tx);
-    });
+    const action =
+      body.status === 'published'
+        ? 'published'
+        : body.status === 'draft'
+          ? 'drafted'
+          : 'updated';
+    const post = await auditChange(
+      req.user,
+      { action, resource: 'post', targetId: id },
+      async (tx) => {
+        if (!(await Post.update(id, body, tx))) return null;
+        return Post.findById(id, tx);
+      },
+    );
     if (!post) {
       return res.status(404).json({ error: 'Post not found' });
     }
@@ -111,7 +142,12 @@ async function updatePost(req, res) {
   } catch (error) {
     console.error('Error updating post:', error);
     if (error.code === 'P2002') {
-      return res.status(400).json({ error: 'A post with this slug already exists. Please use a different title or slug.' });
+      return res
+        .status(400)
+        .json({
+          error:
+            'A post with this slug already exists. Please use a different title or slug.',
+        });
     }
 
     return res.status(500).json({ error: 'Internal server error' });
@@ -125,7 +161,11 @@ async function deletePost(req, res) {
       return res.status(400).json({ error: 'Invalid post ID' });
     }
 
-    const deleted = await auditChange(req.user, { action: 'deleted', resource: 'post', targetId: id }, (tx) => Post.delete(id, tx));
+    const deleted = await auditChange(
+      req.user,
+      { action: 'deleted', resource: 'post', targetId: id },
+      (tx) => Post.delete(id, tx),
+    );
     if (!deleted) {
       return res.status(404).json({ error: 'Post not found' });
     }
@@ -142,6 +182,5 @@ module.exports = {
   getPost,
   createPost,
   updatePost,
-  deletePost
+  deletePost,
 };
-

@@ -7,17 +7,19 @@ const cardSchema = z.object({
   answer: z.string().trim().min(1, 'Each card needs an answer').max(3000),
 });
 
-const deckSchema = z.object({
-  title: z.string().trim().min(1, 'Enter a deck title').max(160),
-  description: z.string().trim().max(1000).optional().default(''),
-  topicId: z.number().int().positive().nullable(),
-  accessTier: z.enum(['FREE', 'PREMIUM']),
-  status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']),
-  cards: z.array(cardSchema).max(100),
-}).refine((deck) => deck.status !== 'PUBLISHED' || deck.cards.length > 0, {
-  path: ['cards'],
-  message: 'Add at least one card before publishing',
-});
+const deckSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Enter a deck title').max(160),
+    description: z.string().trim().max(1000).optional().default(''),
+    topicId: z.number().int().positive().nullable(),
+    accessTier: z.enum(['FREE', 'PREMIUM']),
+    status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']),
+    cards: z.array(cardSchema).max(100),
+  })
+  .refine((deck) => deck.status !== 'PUBLISHED' || deck.cards.length > 0, {
+    path: ['cards'],
+    message: 'Add at least one card before publishing',
+  });
 
 const deckSummary = {
   id: true,
@@ -75,7 +77,8 @@ async function saveDeck(req, res) {
       where: { id: topicId, type: 'STUDY' },
       select: { id: true },
     });
-    if (!topic) return res.status(400).json({ error: 'Select an existing study topic' });
+    if (!topic)
+      return res.status(400).json({ error: 'Select an existing study topic' });
   }
 
   const data = {
@@ -90,20 +93,34 @@ async function saveDeck(req, res) {
 
   try {
     const id = req.params.id;
-    const deck = await auditChange(req.user, { action: id ? 'updated' : 'created', resource: 'flashcard' }, async (tx) => {
-      if (!id) return tx.flashcardDeck.create({ data: { ...data, cards: { create: cardRows } }, select });
-      await tx.flashcardDeck.update({ where: { id }, data });
-      await tx.flashcard.deleteMany({ where: { deck_id: id } });
-      return tx.flashcardDeck.update({
-        where: { id },
-        data: { cards: { create: cardRows } },
-        select,
-      });
-    });
-    return res.status(req.params.id ? 200 : 201).json({ deck: serializeDeck(deck) });
+    const deck = await auditChange(
+      req.user,
+      { action: id ? 'updated' : 'created', resource: 'flashcard' },
+      async (tx) => {
+        if (!id)
+          return tx.flashcardDeck.create({
+            data: { ...data, cards: { create: cardRows } },
+            select,
+          });
+        await tx.flashcardDeck.update({ where: { id }, data });
+        await tx.flashcard.deleteMany({ where: { deck_id: id } });
+        return tx.flashcardDeck.update({
+          where: { id },
+          data: { cards: { create: cardRows } },
+          select,
+        });
+      },
+    );
+    return res
+      .status(req.params.id ? 200 : 201)
+      .json({ deck: serializeDeck(deck) });
   } catch (error) {
-    if (error.code === 'P2025') return res.status(404).json({ error: 'Flashcard deck not found' });
-    if (error.code === 'P2003') return res.status(400).json({ error: 'The study topic is no longer available' });
+    if (error.code === 'P2025')
+      return res.status(404).json({ error: 'Flashcard deck not found' });
+    if (error.code === 'P2003')
+      return res
+        .status(400)
+        .json({ error: 'The study topic is no longer available' });
     throw error;
   }
 }
@@ -123,18 +140,34 @@ async function listStudentDecks(req, res) {
 }
 
 async function getStudentDeck(req, res) {
-  const published = { id: req.params.id, status: 'PUBLISHED', cards: { some: {} } };
+  const published = {
+    id: req.params.id,
+    status: 'PUBLISHED',
+    cards: { some: {} },
+  };
   const deck = await prisma.flashcardDeck.findFirst({
-    where: { ...published, ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}) },
+    where: {
+      ...published,
+      ...(!req.hasPremiumAccess ? { access_tier: 'FREE' } : {}),
+    },
     select: { ...deckSummary, cards: orderedCards },
   });
   if (deck) return res.json({ deck: serializeDeck(deck) });
-  const locked = !req.hasPremiumAccess && await prisma.flashcardDeck.findFirst({
-    where: { ...published, access_tier: 'PREMIUM' },
-    select: { id: true },
-  });
-  if (locked) return res.status(403).json({ error: 'This deck requires Premium access' });
+  const locked =
+    !req.hasPremiumAccess &&
+    (await prisma.flashcardDeck.findFirst({
+      where: { ...published, access_tier: 'PREMIUM' },
+      select: { id: true },
+    }));
+  if (locked)
+    return res.status(403).json({ error: 'This deck requires Premium access' });
   return res.status(404).json({ error: 'Flashcard deck not found' });
 }
 
-module.exports = { getAdminDeck, getStudentDeck, listAdminDecks, listStudentDecks, saveDeck };
+module.exports = {
+  getAdminDeck,
+  getStudentDeck,
+  listAdminDecks,
+  listStudentDecks,
+  saveDeck,
+};
