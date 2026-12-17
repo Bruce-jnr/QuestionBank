@@ -6,7 +6,7 @@ const faqGroups = [
     title: 'Getting started',
     questions: [
       ['What is CBRUCENCLEX?', 'CBRUCENCLEX is an independent NCLEX preparation platform with study guides, practice questions, performance insights, and learning resources for nursing students.'],
-      ['How do I access the question bank?', 'Use the Question Bank page to sign in with the student account provided by your administrator. Once signed in, you can create practice or test sessions by topic.'],
+      ['How do I access the question bank?', 'Use Student sign-in from the Question Bank and continue with Google. An administrator must approve your first sign-up before you can create practice or test sessions. Existing students can also use their password.'],
       ['Can I use CBRUCENCLEX on a phone or tablet?', 'Yes. The public site and student area are designed to work across phones, tablets, and desktop computers.'],
     ],
   },
@@ -22,7 +22,7 @@ const faqGroups = [
   {
     title: 'Accounts, videos, and support',
     questions: [
-      ['I forgot my password. What should I do?', 'Contact your CBRUCENCLEX administrator. An administrator can issue a temporary password for your student account.'],
+      ['I forgot my password. What should I do?', 'If you use a CBRUCENCLEX password, select Forgot password on the student sign-in page. If you use Google, recover access through your Google account.'],
       ['When will video lessons be available?', 'A video library is being prepared for the student area. Recorded sessions will appear there when the secure Zoom recording and video-delivery pipeline is enabled.'],
       ['Can CBRUCENCLEX replace nursing school or clinical advice?', 'No. The platform is a study aid and does not provide medical, clinical, legal, or professional advice. Always follow your school, employer, licensing body, and current clinical guidance.'],
       ['How can I ask another question?', 'Send your question through the Contact page and include enough detail for the support team to help you.'],

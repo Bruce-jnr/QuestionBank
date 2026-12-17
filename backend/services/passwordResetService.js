@@ -34,7 +34,7 @@ function safeEqual(first, second) {
 async function findAccount(accountType, email) {
   const select = { id: true, session_version: true };
   if (accountType === 'student') {
-    return prisma.student.findFirst({ where: { email, status: 'ACTIVE' }, select });
+    return prisma.student.findFirst({ where: { email, status: 'ACTIVE', google_subject: null, password: { not: null } }, select });
   }
   const admins = await prisma.admin.findMany({
     where: { email: { equals: email, mode: 'insensitive' } },
@@ -139,7 +139,7 @@ async function completePasswordReset(accountType, req, res) {
       const where = { id: account.id, session_version: account.session_version };
       const data = { password, session_version: { increment: 1 } };
       const updated = accountType === 'student'
-        ? await tx.student.updateMany({ where: { ...where, email, status: 'ACTIVE' }, data: { ...data, must_change_password: false } })
+        ? await tx.student.updateMany({ where: { ...where, email, status: 'ACTIVE', google_subject: null, password: { not: null } }, data: { ...data, must_change_password: false } })
         : await tx.admin.updateMany({ where: { ...where, email: { equals: email, mode: 'insensitive' } }, data });
       if (updated.count !== 1) throw new StaleChallenge(invalidCode);
       if (accountType === 'admin') {

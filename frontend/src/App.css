@@ -1914,6 +1914,34 @@ button:has(.button-spinner) {
 .auth-card .stacked-form .error-text { color: #9f3434; }
 .auth-card .stacked-form > div > h1 + p { margin-top: var(--space-2); }
 
+.student-auth-options { display: grid; gap: var(--space-4); }
+.student-auth-options p { margin: 0; color: var(--muted); line-height: 1.6; }
+.student-auth-options h1 + p { margin-top: var(--space-2); }
+.student-auth-options .student-auth-notice {
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--primary-soft);
+}
+.google-auth-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid #747775;
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 0.875rem / 1.4 'Google Sans', Arial, sans-serif;
+  text-decoration: none;
+}
+.google-auth-link:hover { background: #f5f8ff; }
+.student-password-option { padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.student-password-option h2 { margin: 0; font-size: 1.125rem; }
+
 .text-button {
   padding: 5px !important;
   border: 0 !important;
@@ -2397,13 +2425,6 @@ body.offcanvas-open {
 
 .correct-text { color: #237b53; }
 .review-text { color: #a94848; }
-
-.student-help {
-  margin: 0;
-  color: var(--muted);
-  text-align: center;
-  font-size: 0.8rem;
-}
 
 .question-features .three-column article {
   padding: 28px;
@@ -5160,6 +5181,35 @@ body.offcanvas-open {
   background: var(--admin-soft);
 }
 .users-summary strong { color: var(--admin-ink); }
+.student-approval-panel { margin-bottom: var(--space-4); padding: var(--panel-space); }
+.student-approval-panel h2 { margin: 0 0 var(--space-3); font-size: 1.25rem; }
+.student-approval-panel p { margin: 0; color: var(--admin-muted); }
+.student-approval-list { margin: 0; padding: 0; list-style: none; }
+.student-approval-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  border-top: 1px solid var(--admin-line);
+  padding-block: var(--space-3);
+}
+.student-approval-list li > div:first-child { display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
+.student-approval-list li > div:first-child :is(span, small) { color: var(--admin-muted); }
+.student-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.student-approval-actions button {
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--admin-primary);
+  border-radius: var(--radius-control);
+  color: white;
+  background: var(--admin-primary);
+  font-weight: 600;
+}
+.student-approval-actions button:hover { background: var(--admin-primary-dark); }
+.student-approval-actions .secondary-button { color: var(--admin-primary); background: var(--surface); }
+.student-approval-actions .secondary-button:hover { background: var(--admin-wash); }
+.student-approval-actions button:disabled { opacity: 0.6; cursor: not-allowed; }
 
 .client-need-curriculum { margin-top: var(--space-6); }
 .client-need-curriculum > summary {

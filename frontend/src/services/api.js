@@ -213,10 +213,10 @@ export function getStudents() {
   return request('/api/students')
 }
 
-export function createStudent(payload) {
-  return request('/api/students', {
+export function reviewStudentSignup(studentId, decision) {
+  return request(`/api/students/${studentId}/approval`, {
     method: 'POST',
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ decision }),
   })
 }
 
@@ -273,6 +273,14 @@ export function studentLogin(payload) {
     body: JSON.stringify(payload),
     tokenType: 'student',
   })
+}
+
+export function getStudentGoogleAvailability() {
+  return request('/api/student/auth/google', { tokenType: 'student' })
+}
+
+export function claimStudentGoogleSession() {
+  return request('/api/student/auth/google/claim', { method: 'POST', tokenType: 'student' })
 }
 
 export function verifyStudentSession() {

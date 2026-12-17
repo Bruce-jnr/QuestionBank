@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       allowedHosts: domain ? [domain, `www.${domain}`, `admin.${domain}`, `student.${domain}`] : [],
       proxy: {
-        '/api': 'http://localhost:3000',
+        '/api': { target: 'http://localhost:3000', changeOrigin: false },
         '/uploads': 'http://localhost:3000',
       },
     },

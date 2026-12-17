@@ -11,7 +11,6 @@ import AdminAuditPanel from '../components/AdminAuditPanel';
 import AdminRecordDetails from '../components/AdminRecordDetails';
 import {
   createPost,
-  createStudent as createStudentAccount,
   deletePost,
   deleteStudent,
   getAdminPosts,
@@ -19,6 +18,7 @@ import {
   getQuestions,
   getStudents,
   resetStudentPassword,
+  reviewStudentSignup,
   updateStudent,
   uploadImage,
   verifySession,
@@ -36,16 +36,8 @@ export default function DashboardPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState('');
-  const [showCreateUser, setShowCreateUser] = useState(false);
   const [students, setStudents] = useState([]);
-  const [creatingStudent, setCreatingStudent] = useState(false);
-  const [studentForm, setStudentForm] = useState({
-    name: '',
-    email: '',
-    password: '',
-    accessTier: 'FREE',
-    premiumUntil: '',
-  });
+  const [loadingStudents, setLoadingStudents] = useState(false);
 
   async function loadPosts() {
     try {
@@ -60,8 +52,13 @@ export default function DashboardPage() {
   }
 
   async function loadStudents() {
-    const data = await getStudents();
-    setStudents(data.students || []);
+    setLoadingStudents(true);
+    try {
+      const data = await getStudents();
+      setStudents(data.students || []);
+    } finally {
+      setLoadingStudents(false);
+    }
   }
 
   useEffect(() => {
@@ -99,33 +96,16 @@ export default function DashboardPage() {
   function selectPanel(panel) {
     setActivePanel(panel);
     setSidebarOpen(false);
+    if (panel === 'users') {
+      setError('');
+      loadStudents().catch((failure) => setError(failure.message));
+    }
   }
 
   function logout() {
     localStorage.removeItem('authToken');
     localStorage.removeItem('user');
     window.location.assign(adminSignInUrl());
-  }
-
-  async function createStudent(event) {
-    event.preventDefault();
-    setCreatingStudent(true);
-    setError('');
-    try {
-      await createStudentAccount({
-        ...studentForm,
-        premiumUntil: studentForm.accessTier === 'PREMIUM' && studentForm.premiumUntil
-          ? new Date(`${studentForm.premiumUntil}T23:59:59.999Z`).toISOString()
-          : null,
-      });
-      await loadStudents();
-      setStudentForm({ name: '', email: '', password: '', accessTier: 'FREE', premiumUntil: '' });
-      setShowCreateUser(false);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setCreatingStudent(false);
-    }
   }
 
   const filteredPosts = posts.filter((post) => {
@@ -240,16 +220,11 @@ export default function DashboardPage() {
             <AdminAuditPanel />
           ) : (
             <UsersPanel
-              createStudent={createStudent}
-              creatingStudent={creatingStudent}
               error={error}
-              setShowCreateUser={setShowCreateUser}
-              setStudentForm={setStudentForm}
-              showCreateUser={showCreateUser}
-              studentForm={studentForm}
-              students={students}
+              loadingStudents={loadingStudents}
               loadStudents={loadStudents}
               setError={setError}
+              students={students}
             />
           )}
         </div>
@@ -264,7 +239,11 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
   const premiumStudents = students.filter((student) => student.accessTier === 'PREMIUM').length;
   const recentItems = [
     ...posts.map((post) => ({ id: `post-${post.id}`, label: post.title, meta: post.status === 'published' ? 'Post published' : 'Post saved as draft', date: post.published_at || post.created_at, panel: 'posts' })),
-    ...students.map((student) => ({ id: `student-${student.id}`, label: student.name, meta: `${student.accessTier === 'PREMIUM' ? 'Premium' : 'Free'} student joined`, date: student.created_at, panel: 'users' })),
+    ...students.map((student) => ({
+      id: `student-${student.id}`, label: student.name, date: student.created_at, panel: 'users',
+      meta: student.status === 'PENDING' ? 'Requested student access'
+        : student.status === 'REJECTED' ? 'Student sign-up declined' : `${student.accessTier === 'PREMIUM' ? 'Premium' : 'Free'} student`,
+    })),
   ].filter((item) => item.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
 
   const cards = [
@@ -504,19 +483,28 @@ function PostEditor({ categories, error, form, onClose, onSubmit, saving, setFor
   );
 }
 
-function UsersPanel({
-  createStudent,
-  creatingStudent,
-  error,
-  loadStudents,
-  setError,
-  setShowCreateUser,
-  setStudentForm,
-  showCreateUser,
-  studentForm,
-  students,
-}) {
+function UsersPanel({ error, loadingStudents, loadStudents, setError, students }) {
   const [studentAction, setStudentAction] = useState({ type: '', id: null });
+  const [notice, setNotice] = useState('');
+  const pending = students.filter((student) => student.status === 'PENDING');
+  const enrolled = students.filter((student) => student.status !== 'PENDING');
+  const busy = studentAction.id !== null || loadingStudents;
+
+  async function review(student, decision) {
+    if (decision === 'reject' && !window.confirm(`Decline the sign-up request from ${student.name}?`)) return;
+    setError('');
+    setNotice('');
+    setStudentAction({ type: decision, id: student.id });
+    try {
+      await reviewStudentSignup(student.id, decision);
+      setNotice(`${student.name}’s sign-up was ${decision === 'approve' ? 'approved' : 'declined'}.`);
+      await loadStudents();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setStudentAction({ type: '', id: null });
+    }
+  }
 
   async function removeStudent(student) {
     if (!window.confirm(`Remove ${student.name}'s account and study history?`))
@@ -566,13 +554,44 @@ function UsersPanel({
       <div className="dashboard-heading">
         <div>
           <h1>Manage Students</h1>
-          <p>Create and control access to the student question bank.</p>
+          <p>Review Google sign-up requests and manage access to the question bank.</p>
         </div>
-        <button onClick={() => setShowCreateUser(true)} type="button">
-          Add New Student
+        <button className="secondary-button" aria-busy={loadingStudents} disabled={busy} onClick={() => {
+          setError('');
+          loadStudents().catch((failure) => setError(failure.message));
+        }} type="button">
+          <ButtonLoader loading={loadingStudents} loadingText="Refreshing…">Refresh students</ButtonLoader>
         </button>
       </div>
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text" role="alert">{error}</p>}
+      {notice && <p className="success-text" role="status">{notice}</p>}
+      <section className="dashboard-panel student-approval-panel" aria-labelledby="student-approvals-heading">
+        <h2 id="student-approvals-heading">Pending approvals{pending.length > 0 && ` (${pending.length})`}</h2>
+        {pending.length ? (
+          <ul className="student-approval-list">
+            {pending.map((student) => {
+              const action = studentAction.id === student.id ? studentAction.type : '';
+              return (
+                <li key={student.id}>
+                  <div>
+                    <strong>{student.name}</strong>
+                    <span>{student.email}</span>
+                    <small>Requested {formatDate(student.created_at)}</small>
+                  </div>
+                  <div className="student-approval-actions">
+                    <button type="button" disabled={busy} aria-busy={action === 'approve'} onClick={() => review(student, 'approve')}>
+                      <ButtonLoader loading={action === 'approve'} loadingText="Approving…">Approve</ButtonLoader>
+                    </button>
+                    <button className="secondary-button" type="button" disabled={busy} aria-busy={action === 'reject'} onClick={() => review(student, 'reject')}>
+                      <ButtonLoader loading={action === 'reject'} loadingText="Declining…">Decline</ButtonLoader>
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p>{loadingStudents ? 'Checking for requests…' : 'No student sign-ups are waiting for approval.'}</p>}
+      </section>
       <section className="dashboard-panel users-panel">
         <div className="users-summary">
           <div>
@@ -603,12 +622,12 @@ function UsersPanel({
               </tr>
             </thead>
             <tbody>
-              {students.map((student) => {
+              {enrolled.map((student) => {
                 const active = student.status === 'ACTIVE';
                 const premium = student.accessTier === 'PREMIUM';
                 const created = formatDate(student.created_at);
                 const busyAction = studentAction.id === student.id ? studentAction.type : '';
-                const status = <span className={`status ${active ? 'published' : 'draft'}`}>{active ? 'Active' : 'Disabled'}</span>;
+                const status = <span className={`status ${active ? 'published' : 'draft'}`}>{active ? 'Active' : student.status === 'REJECTED' ? 'Declined' : 'Disabled'}</span>;
                 const plan = (
                   <>
                     <span className={`access-tier ${premium ? 'premium' : 'free'}`}>
@@ -620,14 +639,14 @@ function UsersPanel({
                 );
                 const secondaryActions = (
                   <>
-                    <button
+                    {student.signInMethod !== 'google' && <button
                       aria-busy={busyAction === 'reset'}
                       disabled={studentAction.id !== null}
                       onClick={() => resetPassword(student)}
                       type="button"
                     >
                       <ButtonLoader loading={busyAction === 'reset'} loadingText="Resetting...">Reset password</ButtonLoader>
-                    </button>
+                    </button>}
                     <button
                       aria-busy={busyAction === 'remove'}
                       aria-label={`Remove ${student.name}`}
@@ -653,7 +672,7 @@ function UsersPanel({
                       </div>
                       <div className="record-mobile admin-record-status">{status}</div>
                       <AdminRecordDetails fields={[
-                        ['Email', student.email], ['Created', created], ['Plan', plan],
+                        ['Email', student.email], ['Created', created], ['Plan', plan], ['Sign-in', student.signInMethod === 'google' ? 'Google' : 'Password'],
                       ]}>
                         {secondaryActions}
                       </AdminRecordDetails>
@@ -664,7 +683,7 @@ function UsersPanel({
                     <td className="record-desktop">{plan}</td>
                     <td>
                       <div className="dashboard-actions">
-                        <button
+                        {active && <button
                           aria-busy={busyAction === 'access'}
                           className="admin-record-action"
                           disabled={studentAction.id !== null}
@@ -672,7 +691,7 @@ function UsersPanel({
                           type="button"
                         >
                           <ButtonLoader loading={busyAction === 'access'} loadingText="Updating...">{premium ? 'Set free' : 'Make premium'}</ButtonLoader>
-                        </button>
+                        </button>}
                         <div className="record-desktop admin-record-actions">{secondaryActions}</div>
                       </div>
                     </td>
@@ -681,100 +700,9 @@ function UsersPanel({
               })}
             </tbody>
           </table>
+          {!enrolled.length && <p className="empty-state">No reviewed student accounts yet.</p>}
         </div>
       </section>
-      {showCreateUser && (
-        <CreateStudentModal
-          createStudent={createStudent}
-          creatingStudent={creatingStudent}
-          setShowCreateUser={setShowCreateUser}
-          setStudentForm={setStudentForm}
-          studentForm={studentForm}
-        />
-      )}
     </>
-  );
-}
-
-function CreateStudentModal({
-  createStudent,
-  creatingStudent,
-  setShowCreateUser,
-  setStudentForm,
-  studentForm,
-}) {
-  return (
-    <div className="admin-modal-backdrop">
-      <form className="admin-modal stacked-form" onSubmit={createStudent}>
-        <div className="modal-heading">
-          <div>
-            <span className="category-label">Student account</span>
-            <h2>Add New Student</h2>
-          </div>
-          <button aria-label="Close student editor" className="modal-close-button" disabled={creatingStudent} onClick={() => setShowCreateUser(false)} title="Close" type="button">
-            <ActionIcon name="close" />
-          </button>
-        </div>
-        <label>
-          Full name
-          <input
-            required
-            value={studentForm.name}
-            onChange={(event) =>
-              setStudentForm({ ...studentForm, name: event.target.value })
-            }
-            placeholder="Student name"
-          />
-        </label>
-        <label>
-          Email address
-          <input
-            required
-            type="email"
-            value={studentForm.email}
-            onChange={(event) =>
-              setStudentForm({ ...studentForm, email: event.target.value })
-            }
-            placeholder="student@example.com"
-          />
-        </label>
-        <label>
-          Temporary password
-          <input
-            required
-            minLength="8"
-            type="password"
-            value={studentForm.password}
-            onChange={(event) =>
-              setStudentForm({ ...studentForm, password: event.target.value })
-            }
-            placeholder="Minimum 8 characters"
-          />
-        </label>
-        <label>
-          Access tier
-          <select
-            value={studentForm.accessTier}
-            onChange={(event) => setStudentForm({ ...studentForm, accessTier: event.target.value, premiumUntil: event.target.value === 'FREE' ? '' : studentForm.premiumUntil })}
-          >
-            <option value="FREE">Free</option>
-            <option value="PREMIUM">Premium</option>
-          </select>
-        </label>
-        {studentForm.accessTier === 'PREMIUM' && <label>
-          Premium end date <span>Optional</span>
-          <input
-            min={new Date().toISOString().split('T')[0]}
-            type="date"
-            value={studentForm.premiumUntil}
-            onChange={(event) => setStudentForm({ ...studentForm, premiumUntil: event.target.value })}
-          />
-        </label>}
-        <p>
-          The student will use these credentials to access the Question Bank.
-        </p>
-        <button aria-busy={creatingStudent} disabled={creatingStudent} type="submit"><ButtonLoader loading={creatingStudent} loadingText="Creating account...">Create Student Account</ButtonLoader></button>
-      </form>
-    </div>
   );
 }
