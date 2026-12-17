@@ -11,9 +11,10 @@
     "prisma:generate": "node database/prisma.js generate",
     "prisma:format": "node database/prisma.js format",
     "db:push": "node database/prisma.js db push",
+    "db:prepare-google": "node database/prisma.js db execute --file database/prepare-student-google.sql",
     "db:migrate": "node database/prisma.js migrate dev",
     "db:studio": "node database/prisma.js studio",
-    "setup": "npm run prisma:generate && npm run db:push",
+    "setup": "npm run prisma:generate && npm run db:prepare-google && npm run db:push -- --skip-generate",
     "seed": "node database/seed.js",
     "init": "npm run setup && npm run seed"
   },

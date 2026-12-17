@@ -43,7 +43,7 @@ If the server logs a Resend 403 during password reset, open the Resend team that
 | --- | --- |
 | Builder | Railpack |
 | Build Command | `npm ci --prefix backend --include=dev && npm ci --prefix frontend --include=dev && npm run build` |
-| Pre-Deploy Command | `npm --prefix backend run db:push -- --skip-generate` |
+| Pre-Deploy Command | `npm --prefix backend run db:prepare-google && npm --prefix backend run db:push -- --skip-generate` |
 | Start Command | `npm --prefix backend start` |
 
 The backend package’s `postinstall` generates Prisma Client. The frontend build writes to `frontend/dist`, and the start command serves it from Express. Keeping the development dependencies in the image lets pre-deploy use the Prisma CLI. The project currently uses `db push` because it has no committed Prisma migration history. Run schema changes against a backup or staging database first, and investigate any data-loss warning before proceeding. Pre-deploy runs on Railway’s private network, where it can reach PostgreSQL. [Railpack Node settings](https://railpack.com/languages/node) · [Railway pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command)
@@ -53,6 +53,13 @@ Leave **Healthcheck Path** blank with the current code. Express checks the datab
 Apply the Prisma schema before starting this version. The pre-deploy command adds session versions and reset-code account bindings. Existing users will sign in again, and any previously requested reset codes must be requested again.
 
 The pre-deploy command also creates the admin audit log table. The dashboard shows activity recorded after this version starts.
+
+### Enable Google student sign-up
+
+1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Add `https://student.cbrucenclex.com/api/student/auth/google/callback` as an authorized redirect URI. For local development, register `http://localhost:5173/api/student/auth/google/callback` on a development client and access the app at `http://localhost:5173`. If Google lists the app as **Testing**, add your test users or publish the app before opening sign-up to students. [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
+2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the Railway app service. Use the exact authorized redirect URI. Use the backend environment for local values and keep the secret out of `VITE_` variables.
+3. Use the Pre-Deploy Command above to add the Google identity column and index before `db push` checks the schema. Existing student accounts keep their credentials and access. For local development, run `npm run setup`.
+4. On the student portal, select **Continue with Google**. In **Admin Dashboard → Users → Pending approvals**, approve the request. Have the student continue with Google again to enter the portal.
 
 ## 4. Initialize or transfer your data
 
@@ -95,6 +102,6 @@ Railway currently documents a limit of two custom domains per Hobby service, so 
 
 - In Railway’s deploy logs, look for `Database connected successfully.` followed by the server listening on port `3000`.
 - Open the public Question Bank and check guest practice. Follow **Student Area** and sign in on the student hostname.
-- Open the admin hostname and sign in. Check that `/dashboard` stays on that hostname. Try creating a student or publishing a test deck using your normal admin workflow.
+- Open the admin hostname and sign in. Check that `/dashboard` stays on that hostname. Review a pending student sign-up or publish a test deck using your normal admin workflow.
 - Check that public bookmarks such as `/admin` and `/student-area?view=flashcards` redirect to the intended domains. Users with an old browser session sign in again on their new hostname.
 - If Railway shows **Application failed to respond**, check `HOST`, `PORT`, target ports, and the database connection in the logs. If only the custom hostname returns **404**, check Railway’s domain verification and the app’s `VITE_PORTAL_DOMAIN` value. Rebuild after changing that value. [Railway networking troubleshooting](https://docs.railway.com/networking/troubleshooting/application-failed-to-respond)

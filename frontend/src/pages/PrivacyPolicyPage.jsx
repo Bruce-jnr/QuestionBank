@@ -10,7 +10,7 @@ export default function PrivacyPolicyPage() {
         <p>This policy applies to the CBRUCENCLEX website, student area, question bank, and related services. By using the platform, you acknowledge the practices described below.</p>
 
         <h2>1. Information we collect</h2>
-        <p>We may collect information you provide directly, including your name, email address, account credentials, contact-form content, and comments submitted to the blog. Administrators may create student accounts on a student’s behalf.</p>
+        <p>We may collect information you provide directly, including your name, email address, account credentials, contact-form content, and comments submitted to the blog. If you continue with Google, we receive your name when available, verified email address, and Google account identifier. We use that information to process your sign-up, identify your account, and sign you in after an administrator approves it.</p>
         <p>When you use the student area, we store study activity such as selected answers, session history, scores, completion status, time spent, topic selections, and performance summaries. We may also receive basic technical information needed to operate and secure the service, such as request timestamps, browser details, and IP addresses in server logs.</p>
 
         <h2>2. How we use information</h2>
