@@ -9,28 +9,6 @@ const {
   newPasswordSchema,
 } = require('../src/config/auth');
 
-<<<<<<< HEAD
-const createStudentSchema = z.object({
-  name: z.string().trim().min(2).max(255),
-  email: z.string().trim().email().max(255),
-  password: newPasswordSchema,
-  accessTier: z.enum(['FREE', 'PREMIUM']).default('FREE'),
-  premiumUntil: z.string().datetime().nullable().optional(),
-});
-
-const updateStudentSchema = z
-  .object({
-    name: z.string().trim().min(2).max(255).optional(),
-    email: z.string().trim().email().max(255).optional(),
-    status: z.enum(['ACTIVE', 'DISABLED']).optional(),
-    accessTier: z.enum(['FREE', 'PREMIUM']).optional(),
-    premiumUntil: z.string().datetime().nullable().optional(),
-  })
-  .refine(
-    (data) => Object.keys(data).length > 0,
-    'At least one field is required',
-  );
-=======
 const updateStudentSchema = z.object({
   name: z.string().trim().min(2).max(255).optional(),
   email: z.string().trim().email().max(255).optional(),
@@ -38,7 +16,6 @@ const updateStudentSchema = z.object({
   accessTier: z.enum(['FREE', 'PREMIUM']).optional(),
   premiumUntil: z.string().datetime().nullable().optional(),
 }).refine((data) => Object.keys(data).length > 0, 'At least one field is required');
->>>>>>> google
 
 const passwordSchema = z.object({ password: newPasswordSchema });
 const approvalSchema = z.object({ decision: z.enum(['approve', 'reject']) });
@@ -79,14 +56,7 @@ async function loginStudent(req, res) {
       where: { email: result.data.email.toLowerCase() },
     });
 
-<<<<<<< HEAD
-    if (
-      !student ||
-      !(await comparePassword(result.data.password, student.password))
-    ) {
-=======
     if (!student?.password || student.google_subject || !(await comparePassword(result.data.password, student.password))) {
->>>>>>> google
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
@@ -145,36 +115,6 @@ async function reviewStudentSignup(req, res) {
   const approved = result.data.decision === 'approve';
 
   try {
-<<<<<<< HEAD
-    const password = await hashPassword(result.data.password);
-    const student = await auditChange(
-      req.user,
-      { action: 'created', resource: 'student' },
-      (tx) =>
-        tx.student.create({
-          data: {
-            full_name: result.data.name,
-            email: result.data.email.toLowerCase(),
-            password,
-            access_tier: result.data.accessTier,
-            premium_until:
-              result.data.accessTier === 'PREMIUM' && result.data.premiumUntil
-                ? new Date(result.data.premiumUntil)
-                : null,
-            created_by: req.user.userId,
-          },
-        }),
-    );
-    return res.status(201).json({ student: publicStudent(student) });
-  } catch (error) {
-    if (error.code === 'P2002') {
-      return res
-        .status(409)
-        .json({ error: 'A student with this email already exists' });
-    }
-    console.error('Create student error:', error);
-    return res.status(500).json({ error: 'Unable to create student' });
-=======
     const reviewed = await auditChange(req.user, {
       action: approved ? 'approved' : 'rejected', resource: 'student', targetId: req.params.id,
     }, async (tx) => {
@@ -189,7 +129,6 @@ async function reviewStudentSignup(req, res) {
   } catch (error) {
     console.error('Student sign-up review error:', error.code || error.name);
     return res.status(500).json({ error: 'Unable to review the student sign-up' });
->>>>>>> google
   }
 }
 
@@ -198,42 +137,6 @@ async function updateStudent(req, res) {
   if (!result.success) return validationError(res, result);
 
   try {
-<<<<<<< HEAD
-    const action =
-      { DISABLED: 'disabled', ACTIVE: 'enabled' }[result.data.status] ||
-      'updated';
-    const student = await auditChange(
-      req.user,
-      { action, resource: 'student' },
-      (tx) =>
-        tx.student.update({
-          where: { id: req.params.id },
-          data: {
-            ...(result.data.name ? { full_name: result.data.name } : {}),
-            ...(result.data.email
-              ? { email: result.data.email.toLowerCase() }
-              : {}),
-            ...(result.data.status ? { status: result.data.status } : {}),
-            ...(result.data.email || result.data.status === 'DISABLED'
-              ? { session_version: { increment: 1 } }
-              : {}),
-            ...(result.data.accessTier
-              ? { access_tier: result.data.accessTier }
-              : {}),
-            ...(result.data.premiumUntil !== undefined
-              ? {
-                  premium_until: result.data.premiumUntil
-                    ? new Date(result.data.premiumUntil)
-                    : null,
-                }
-              : {}),
-            ...(result.data.accessTier === 'FREE'
-              ? { premium_until: null }
-              : {}),
-          },
-        }),
-    );
-=======
     const action = { DISABLED: 'disabled', ACTIVE: 'enabled' }[result.data.status] || 'updated';
     const student = await auditChange(req.user, { action, resource: 'student' }, (tx) => tx.student.update({
       where: {
@@ -255,7 +158,6 @@ async function updateStudent(req, res) {
         ...(result.data.accessTier === 'FREE' ? { premium_until: null } : {}),
       },
     }));
->>>>>>> google
     return res.json({ student: publicStudent(student) });
   } catch (error) {
     if (error.code === 'P2002') {
@@ -276,21 +178,6 @@ async function resetStudentPassword(req, res) {
 
   try {
     const password = await hashPassword(result.data.password);
-<<<<<<< HEAD
-    await auditChange(
-      req.user,
-      { action: 'password_reset', resource: 'student' },
-      (tx) =>
-        tx.student.update({
-          where: { id: req.params.id },
-          data: {
-            password,
-            must_change_password: true,
-            session_version: { increment: 1 },
-          },
-        }),
-    );
-=======
     await auditChange(req.user, { action: 'password_reset', resource: 'student' }, (tx) => tx.student.update({
       where: { id: req.params.id, google_subject: null, password: { not: null } },
       data: {
@@ -299,7 +186,6 @@ async function resetStudentPassword(req, res) {
         session_version: { increment: 1 },
       },
     }));
->>>>>>> google
     return res.json({ success: true });
   } catch (error) {
     if (error.code === 'P2025')
