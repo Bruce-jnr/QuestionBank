@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
 import AdminRecordDetails from './AdminRecordDetails';
+import { useConfirmation } from './confirmation';
 import { clientNeeds, questionTypes } from '../data/studyQuestions';
 import {
   archiveQuestion,
@@ -183,6 +184,7 @@ function normalizeImport(question) {
 }
 
 export default function QuestionBankPanel() {
+  const requestConfirmation = useConfirmation();
   const [questions, setQuestions] = useState([]);
   const [clinicalTopics, setClinicalTopics] = useState(null);
   const [topicLoadError, setTopicLoadError] = useState('');
@@ -200,7 +202,6 @@ export default function QuestionBankPanel() {
   const [loadingAction, setLoadingAction] = useState('');
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
-  const [archivingId, setArchivingId] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
@@ -355,21 +356,22 @@ export default function QuestionBankPanel() {
     }
   }
 
-  async function archive(question) {
-    if (!window.confirm('Archive this question?')) return;
-    setArchivingId(question.id);
-    try {
-      await archiveQuestion(question.id);
-      const targetPage =
-        questions.length === 1 && pagination.page > 1
-          ? pagination.page - 1
-          : pagination.page;
-      await loadQuestions(targetPage);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setArchivingId(null);
-    }
+  function confirmArchive(question, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Archive this question?',
+      description: 'Archived questions are excluded from new practice and test sessions.',
+      confirmLabel: 'Archive question',
+      pendingLabel: 'Archiving…',
+      destructive: true,
+      onConfirm: async () => {
+        await archiveQuestion(question.id);
+        const targetPage =
+          questions.length === 1 && pagination.page > 1
+            ? pagination.page - 1
+            : pagination.page;
+        await loadQuestions(targetPage);
+      },
+    });
   }
 
   function downloadTemplate() {
@@ -467,18 +469,16 @@ export default function QuestionBankPanel() {
                 );
                 const archiveAction = (
                   <button
-                    aria-busy={archivingId === question.id}
+                    aria-haspopup="dialog"
                     aria-label="Archive question"
                     className="delete-action"
-                    disabled={question.status === 'ARCHIVED' || archivingId !== null}
-                    onClick={() => archive(question)}
+                    disabled={question.status === 'ARCHIVED'}
+                    onClick={(event) => confirmArchive(question, event.currentTarget)}
                     title="Archive question"
                     type="button"
                   >
-                    <ButtonLoader loading={archivingId === question.id} loadingText="Archiving...">
-                      <ActionIcon name="archive" />
-                      <span className="record-mobile">Archive</span>
-                    </ButtonLoader>
+                    <ActionIcon name="archive" />
+                    <span className="record-mobile">Archive</span>
                   </button>
                 );
                 return (

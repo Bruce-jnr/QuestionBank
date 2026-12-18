@@ -3,6 +3,7 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import DragDropAnswer from '../components/DragDropAnswer';
 import MatrixAnswer from '../components/MatrixAnswer';
+import { useConfirmation } from '../components/confirmation';
 import { displayTopic } from '../data/studyQuestions';
 import { studentSignInUrl } from '../utils/portals';
 import {
@@ -20,6 +21,7 @@ function questionFeedback(question) {
   };
 }
 export default function StudySessionPage() {
+  const requestConfirmation = useConfirmation();
   const [sessionId] = useState(() => new URLSearchParams(window.location.search).get('id'));
   const [session, setSession] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -29,10 +31,14 @@ export default function StudySessionPage() {
   const [saving, setSaving] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [flagged, setFlagged] = useState(() => new Set());
+  const elapsedSeconds = useRef(0);
   const questionStartedAt = useRef(0);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setElapsed((seconds) => seconds + 1), 1000);
+    const timer = window.setInterval(() => {
+      elapsedSeconds.current += 1;
+      setElapsed(elapsedSeconds.current);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -70,11 +76,24 @@ export default function StudySessionPage() {
     setFeedback(questionFeedback(question));
     setError('');
     setCurrentIndex(index);
-    questionStartedAt.current = elapsed;
+    questionStartedAt.current = elapsedSeconds.current;
   }
 
-  function goToQuestion(index) {
-    if (selected.length && !currentQuestion.answer && !window.confirm('Leave this question without saving your selected answer?')) return;
+  function goToQuestion(index, trigger) {
+    if (index === currentIndex || saving) return;
+    const savedAnswer = currentQuestion.answer?.selected || [];
+    const hasUnsavedSelection = selected.length > 0
+      && (selected.length !== savedAnswer.length || selected.some((value, position) => value !== savedAnswer[position]));
+    if (hasUnsavedSelection) {
+      requestConfirmation(trigger, {
+        title: 'Leave this question?',
+        description: 'Your unsaved answer changes will be lost.',
+        confirmLabel: 'Leave question',
+        destructive: true,
+        onConfirm: () => moveToQuestion(index),
+      });
+      return;
+    }
     moveToQuestion(index);
   }
 
@@ -96,48 +115,57 @@ export default function StudySessionPage() {
     setSession(data.session);
   }
 
-  async function submitCurrentAnswer() {
+  function submitCurrentAnswer(event) {
     if (!selected.length) {
       setError('Select an answer before continuing.');
       return;
     }
-    if (session.mode === 'TEST' && currentIndex === session.questions.length - 1 && !window.confirm('Submit and complete this test session?')) return;
-    setError('');
-    setSaving(true);
-    try {
-      const data = await submitExamAnswer(session.id, {
-        questionId: currentQuestion.id,
-        selected,
-        timeSpentSec: Math.max(1, elapsed - questionStartedAt.current),
+    if (session.mode === 'TEST' && currentIndex === session.questions.length - 1) {
+      requestConfirmation(event.currentTarget, {
+        title: 'Submit this test?',
+        description: 'You can review your results after submitting. Your answers will be final.',
+        confirmLabel: 'Submit test',
+        pendingLabel: 'Submitting…',
+        onConfirm: saveCurrentAnswer,
       });
-      setSession((current) => ({
-        ...current,
-        questions: current.questions.map((question) =>
-          question.id === currentQuestion.id
-            ? {
-                ...question,
-                answer: { ...question.answer, ...data.answer },
-                ...(data.answer.correctAnswers
-                  ? { correctAnswers: data.answer.correctAnswers }
-                  : {}),
-                ...(data.answer.rationale
-                  ? { rationale: data.answer.rationale }
-                  : {}),
-              }
-            : question,
-        ),
-      }));
-      if (session.mode === 'PRACTICE') {
-        setFeedback(data.answer);
-      } else if (currentIndex === session.questions.length - 1) {
-        await finishSession();
-      } else {
-        moveToQuestion(currentIndex + 1);
-      }
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setSaving(false);
+      return;
+    }
+    setSaving(true);
+    saveCurrentAnswer()
+      .catch((requestError) => setError(requestError.message))
+      .finally(() => setSaving(false));
+  }
+
+  async function saveCurrentAnswer() {
+    setError('');
+    const data = await submitExamAnswer(session.id, {
+      questionId: currentQuestion.id,
+      selected,
+      timeSpentSec: Math.max(1, elapsedSeconds.current - questionStartedAt.current),
+    });
+    setSession((current) => ({
+      ...current,
+      questions: current.questions.map((question) =>
+        question.id === currentQuestion.id
+          ? {
+              ...question,
+              answer: { ...question.answer, ...data.answer },
+              ...(data.answer.correctAnswers
+                ? { correctAnswers: data.answer.correctAnswers }
+                : {}),
+              ...(data.answer.rationale
+                ? { rationale: data.answer.rationale }
+                : {}),
+            }
+          : question,
+      ),
+    }));
+    if (session.mode === 'PRACTICE') {
+      setFeedback(data.answer);
+    } else if (currentIndex === session.questions.length - 1) {
+      await finishSession();
+    } else {
+      moveToQuestion(currentIndex + 1);
     }
   }
 
@@ -299,7 +327,8 @@ export default function StudySessionPage() {
             aria-label={`Question ${index + 1}${question.answer ? ', answered' : ''}${flagged.has(question.id) ? ', flagged' : ''}`}
             className={`${index === currentIndex ? 'current' : ''} ${question.answer ? 'answered' : ''} ${flagged.has(question.id) ? 'flagged' : ''}`}
             key={question.id}
-            onClick={() => goToQuestion(index)}
+            disabled={saving}
+            onClick={(event) => goToQuestion(index, event.currentTarget)}
             type="button"
           >
             {index + 1}
@@ -367,7 +396,7 @@ export default function StudySessionPage() {
         <div className="session-navigation">
           <button
             disabled={currentIndex === 0 || saving}
-            onClick={() => moveToQuestion(currentIndex - 1)}
+            onClick={(event) => goToQuestion(currentIndex - 1, event.currentTarget)}
             type="button"
           >
             Previous

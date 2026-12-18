@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import FlashcardStudyPanel from '../components/FlashcardStudyPanel';
+import { useConfirmation } from '../components/confirmation';
 import { clientNeeds, displayTopic, questionTypes } from '../data/studyQuestions';
 import { StudyGuideContent } from './StudyGuidePage';
 import {
@@ -44,6 +45,7 @@ function StudentNavIcon({ name }) {
 }
 
 export default function StudentAreaPage() {
+  const requestConfirmation = useConfirmation();
   const activeView =
     new URLSearchParams(window.location.search).get('view') || 'dashboard';
   const showingStudyGuides = activeView === 'study-guides';
@@ -70,8 +72,8 @@ export default function StudentAreaPage() {
   const [error, setError] = useState('');
   const [starting, setStarting] = useState('');
   const [startError, setStartError] = useState(null);
-  const [deletingSessionId, setDeletingSessionId] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const historyHeading = useRef(null);
 
   useEffect(() => {
     const returnTo = window.location.pathname + window.location.search + window.location.hash;
@@ -131,21 +133,27 @@ export default function StudentAreaPage() {
     }
   }
 
-  async function removeSession(session) {
-    const label = session.isCompleted ? 'completed session' : 'in-progress session';
-    if (!window.confirm(`Delete this ${label} and all of its answers? This cannot be undone.`)) return;
+  function confirmSessionDeletion(session, trigger) {
+    requestConfirmation(trigger, {
+      title: `Delete ${session.isCompleted ? 'completed' : 'in-progress'} session?`,
+      description: 'This will permanently delete the session and all of its answers.',
+      confirmLabel: 'Delete session',
+      pendingLabel: 'Deleting…',
+      destructive: true,
+      onConfirm: () => removeSession(session.id),
+      focusAfter: () => historyHeading.current,
+    });
+  }
 
+  async function removeSession(sessionId) {
     setError('');
-    setDeletingSessionId(session.id);
+    await deleteExamSession(sessionId);
+    setHistory((sessions) => sessions.filter((session) => session.id !== sessionId));
     try {
-      await deleteExamSession(session.id);
-      setHistory((sessions) => sessions.filter((item) => item.id !== session.id));
       const performanceData = await getStudentPerformance();
       setPerformance(performanceData.performance);
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setDeletingSessionId('');
+    } catch {
+      setError('Session deleted. Refresh the page to update your performance summary.');
     }
   }
 
@@ -493,7 +501,7 @@ export default function StudentAreaPage() {
             </section>
             <section className="student-bottom-grid" id="history">
               <article>
-                <h3>Recent activity</h3>
+                <h3 ref={historyHeading} tabIndex={-1}>Recent activity</h3>
                 {error && availability && <p className="student-error" role="alert">{error}</p>}
                 {history.length ? (
                   <div className="session-history">
@@ -518,17 +526,14 @@ export default function StudentAreaPage() {
                         </b>
                         </a>
                         <button
-                          aria-busy={deletingSessionId === session.id}
+                          aria-haspopup="dialog"
                           aria-label={`Delete ${session.mode === 'PRACTICE' ? 'practice' : 'test'} session from ${formatDate(session.completedAt || session.createdAt)}`}
                           className="session-delete-button"
-                          disabled={Boolean(deletingSessionId)}
-                          onClick={() => removeSession(session)}
+                          onClick={(event) => confirmSessionDeletion(session, event.currentTarget)}
                           title="Delete activity"
                           type="button"
                         >
-                          {deletingSessionId === session.id
-                            ? <span aria-hidden="true" className="button-spinner" />
-                            : <ActionIcon name="delete" size={17} />}
+                          <ActionIcon name="delete" size={17} />
                         </button>
                       </div>
                     ))}

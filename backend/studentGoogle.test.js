@@ -228,6 +228,7 @@ test('Google sign-up requires a verified identity and admin approval before issu
     (await claim(approved.session, 'https://unrelated.example.test')).status,
     403,
   );
+
   const loggedIn = await claim();
   assert.equal(loggedIn.status, 200);
   assert.match(loggedIn.headers.get('set-cookie'), /nclex_google_session=;/);

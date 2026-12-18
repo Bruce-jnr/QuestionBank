@@ -15,6 +15,7 @@ import FaqPage from './pages/FaqPage';
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
 import PricingPage from './pages/PricingPage';
 import NotFoundPage from './pages/NotFoundPage';
+import ConfirmationProvider from './components/ConfirmationProvider';
 import { portal } from './utils/portals';
 import './App.css';
 
@@ -52,5 +53,5 @@ export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '').replace(/\.html$/, '') || '/';
   const routes = { public: publicRoutes, admin: adminRoutes, student: studentRoutes }[portal] || localRoutes;
   const Page = Object.hasOwn(routes, path) ? routes[path] : NotFoundPage;
-  return <Page />;
+  return <ConfirmationProvider><Page /></ConfirmationProvider>;
 }

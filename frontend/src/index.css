@@ -1,24 +1,34 @@
 :root {
   --font-body: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
   --font-display: 'Oswald', 'Arial Narrow', var(--font-body);
-  --brand-dark: #330072;
-  --primary: #8c0dce;
-  --primary-dark: var(--brand-dark);
-  --primary-soft: #f3e9fb;
-  --brand-raised: #420f7b;
-  --on-brand-dark: #e6d5f7;
-  --accent-orange: #ec5f0a;
-  --accent-gold: #f3b33e;
-  --gold-soft: #fff3dd;
-  --gold-ink: #553400;
-  --ink: #251336;
-  --body: #3c2d4b;
-  --muted: #645373;
-  --line: #e4d8ee;
-  --control-line: #9278a9;
+  --color-digital-blue-50: rgb(229 240 255);
+  --color-digital-blue-100: rgb(204 224 255);
+  --color-digital-blue-200: rgb(153 194 255);
+  --color-digital-blue-300: rgb(102 163 255);
+  --color-digital-blue-400: rgb(51 133 255);
+  --color-digital-blue-500: rgb(0 102 255);
+  --color-digital-blue-600: rgb(0 82 204);
+  --color-digital-blue-700: rgb(0 61 153);
+  --color-digital-blue-800: rgb(0 41 102);
+  --color-digital-blue-900: rgb(0 20 51);
+  --color-digital-blue-950: rgb(0 14 36);
+  --brand-dark: var(--color-digital-blue-900);
+  --brand-raised: var(--color-digital-blue-800);
+  --on-brand-dark: var(--color-digital-blue-100);
+  --on-brand-accent: var(--color-digital-blue-200);
+  --primary: var(--color-digital-blue-600);
+  --primary-dark: var(--color-digital-blue-700);
+  --primary-soft: var(--color-digital-blue-50);
+  --warning-soft: #fff3dd;
+  --warning-ink: #553400;
+  --ink: var(--color-digital-blue-950);
+  --body: color-mix(in srgb, var(--ink) 70%, var(--color-digital-blue-300));
+  --muted: color-mix(in srgb, var(--ink) 40%, var(--color-digital-blue-300));
+  --line: color-mix(in srgb, var(--color-digital-blue-100) 55%, var(--surface));
+  --control-line: color-mix(in srgb, var(--ink) 40%, var(--on-brand-accent));
   --surface: #ffffff;
-  --soft: #f3eef7;
-  --page: #fbf8fd;
+  --soft: color-mix(in srgb, var(--primary-soft) 65%, var(--surface));
+  --page: color-mix(in srgb, var(--primary-soft) 25%, var(--surface));
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -88,7 +98,7 @@ button {
 }
 
 :where(a, button, input, select, textarea, summary):focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--color-digital-blue-500);
   outline-offset: 3px;
 }
 

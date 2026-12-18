@@ -7,6 +7,7 @@ import {
 } from '../services/api';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
+import { useConfirmation } from './confirmation';
 
 const emptyForm = {
   name: '',
@@ -15,13 +16,13 @@ const emptyForm = {
 };
 
 export default function CategoryPanel() {
+  const requestConfirmation = useConfirmation();
   const [categories, setCategories] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [editing, setEditing] = useState(null);
   const [showEditor, setShowEditor] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState(null);
 
   async function loadCategories() {
     try {
@@ -72,17 +73,19 @@ export default function CategoryPanel() {
     }
   }
 
-  async function remove(category) {
-    if (!window.confirm(`Delete "${category.name}"?`)) return;
-    setDeletingId(category.id);
-    try {
-      await deleteCategory(category.id);
-      await loadCategories();
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setDeletingId(null);
-    }
+  function confirmRemoval(category, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Delete blog category?',
+      description: `This will permanently delete “${category.name}”.`,
+      confirmLabel: 'Delete category',
+      pendingLabel: 'Deleting…',
+      destructive: true,
+      onConfirm: async () => {
+        setError('');
+        await deleteCategory(category.id);
+        await loadCategories();
+      },
+    });
   }
 
   return (
@@ -127,20 +130,14 @@ export default function CategoryPanel() {
                         <ActionIcon name="edit" />
                       </button>
                       <button
-                        aria-busy={deletingId === category.id}
+                        aria-haspopup="dialog"
                         className="delete-action"
-                        disabled={deletingId !== null}
-                        onClick={() => remove(category)}
+                        onClick={(event) => confirmRemoval(category, event.currentTarget)}
                         type="button"
                         aria-label={`Delete ${category.name}`}
                         title="Delete"
                       >
-                        <ButtonLoader
-                          loading={deletingId === category.id}
-                          loadingText="Deleting..."
-                        >
-                          <ActionIcon name="delete" />
-                        </ButtonLoader>
+                        <ActionIcon name="delete" />
                       </button>
                     </div>
                   </td>

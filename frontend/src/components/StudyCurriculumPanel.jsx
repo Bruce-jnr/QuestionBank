@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
+import { useConfirmation } from './confirmation';
 import { clientNeeds } from '../data/studyQuestions';
 import {
   createCategory,
@@ -37,6 +38,7 @@ function topicEditor(topic) {
 }
 
 export default function StudyCurriculumPanel() {
+  const requestConfirmation = useConfirmation();
   const [topics, setTopics] = useState([]);
   const [editor, setEditor] = useState(null);
   const [error, setError] = useState('');
@@ -85,15 +87,23 @@ export default function StudyCurriculumPanel() {
     }
   }
 
-  async function remove(kind, id) {
-    if (!window.confirm(`Delete this ${kind}?`)) return;
-    try {
-      if (kind === 'topic') await deleteCategory(id);
-      else await deleteStudyModule(id);
-      await load();
-    } catch (requestError) {
-      setError(requestError.message);
-    }
+  function confirmRemoval(kind, record, trigger) {
+    const isTopic = kind === 'topic';
+    requestConfirmation(trigger, {
+      title: `Delete this ${kind}?`,
+      description: isTopic
+        ? `This will permanently delete “${record.name}” and its study modules.`
+        : `This will permanently delete “${record.title}”.`,
+      confirmLabel: `Delete ${kind}`,
+      pendingLabel: 'Deleting…',
+      destructive: true,
+      onConfirm: async () => {
+        setError('');
+        if (isTopic) await deleteCategory(record.id);
+        else await deleteStudyModule(record.id);
+        await load();
+      },
+    });
   }
 
   function renderTopic(topic) {
@@ -109,7 +119,7 @@ export default function StudyCurriculumPanel() {
             <button aria-label={`Edit ${topic.name}`} className="icon-button" onClick={() => setEditor(topicEditor(topic))} type="button" title="Edit topic">
               <ActionIcon name="edit" />
             </button>
-            <button aria-label={`Delete ${topic.name}`} className="delete-action" onClick={() => remove('topic', topic.id)} type="button" title="Delete topic">
+            <button aria-haspopup="dialog" aria-label={`Delete ${topic.name}`} className="delete-action" onClick={(event) => confirmRemoval('topic', topic, event.currentTarget)} type="button" title="Delete topic">
               <ActionIcon name="delete" />
             </button>
           </div>
@@ -152,8 +162,9 @@ export default function StudyCurriculumPanel() {
                 </button>
                 <button
                   className="delete-action"
+                  aria-haspopup="dialog"
                   aria-label={`Delete ${module.title}`}
-                  onClick={() => remove('module', module.id)}
+                  onClick={(event) => confirmRemoval('module', module, event.currentTarget)}
                   type="button"
                   title="Delete module"
                 >

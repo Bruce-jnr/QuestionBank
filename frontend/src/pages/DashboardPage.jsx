@@ -9,6 +9,7 @@ import ActionIcon from '../components/ActionIcon';
 import AdminAccountPanel from '../components/AdminAccountPanel';
 import AdminAuditPanel from '../components/AdminAuditPanel';
 import AdminRecordDetails from '../components/AdminRecordDetails';
+import { useConfirmation } from '../components/confirmation';
 import {
   createPost,
   deletePost,
@@ -247,10 +248,10 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
   ].filter((item) => item.date).sort((a, b) => new Date(b.date) - new Date(a.date)).slice(0, 6);
 
   const cards = [
-    { label: 'Total students', value: students.length, detail: `${activeStudents} active`, panel: 'users', tone: 'blurple' },
-    { label: 'Question bank', value: analytics?.questions ?? 0, detail: `${analytics?.publishedQuestions ?? 0} published`, panel: 'questions', tone: 'mint' },
-    { label: 'Premium access', value: premiumStudents, detail: `${analytics?.premiumQuestions ?? 0} premium questions`, panel: 'users', tone: 'pink' },
-    { label: 'Blog posts', value: posts.length, detail: `${publishedPosts} published`, panel: 'posts', tone: 'yellow' },
+    { label: 'Total students', value: students.length, detail: `${activeStudents} active`, panel: 'users' },
+    { label: 'Question bank', value: analytics?.questions ?? 0, detail: `${analytics?.publishedQuestions ?? 0} published`, panel: 'questions' },
+    { label: 'Premium access', value: premiumStudents, detail: `${analytics?.premiumQuestions ?? 0} premium questions`, panel: 'users' },
+    { label: 'Blog posts', value: posts.length, detail: `${publishedPosts} published`, panel: 'posts' },
   ];
 
   return (
@@ -264,7 +265,7 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
       ) : <>
       <div className="analytics-stat-grid">
         {cards.map((card) => (
-          <button className={`analytics-stat-card ${card.tone}`} key={card.label} onClick={() => selectPanel(card.panel)} type="button">
+          <button className="analytics-stat-card" key={card.label} onClick={() => selectPanel(card.panel)} type="button">
             <span>{card.label}</span><strong>{card.value.toLocaleString()}</strong><small>{card.detail}</small>
           </button>
         ))}
@@ -291,11 +292,11 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
 }
 
 function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
+  const requestConfirmation = useConfirmation();
   const [showEditor, setShowEditor] = useState(false);
   const [categories, setCategories] = useState([]);
   const [editorError, setEditorError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [deletingPostId, setDeletingPostId] = useState(null);
   const [postForm, setPostForm] = useState({
     title: '',
     excerpt: '',
@@ -338,6 +339,20 @@ function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  function confirmPostDeletion(post, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Delete this post?',
+      description: `This will permanently delete “${post.title}” and its comments.`,
+      confirmLabel: 'Delete post',
+      pendingLabel: 'Deleting…',
+      destructive: true,
+      onConfirm: async () => {
+        await deletePost(post.id);
+        await loadPosts();
+      },
+    });
   }
 
   return (
@@ -384,24 +399,14 @@ function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
                         <ActionIcon name="edit" />
                       </button>
                       <button
-                        aria-busy={deletingPostId === post.id}
+                        aria-haspopup="dialog"
+                        aria-label={`Delete ${post.title}`}
                         className="delete-action"
-                        disabled={deletingPostId !== null}
-                        onClick={async () => {
-                          if (window.confirm('Delete this post?')) {
-                            setDeletingPostId(post.id);
-                            try {
-                              await deletePost(post.id);
-                              await loadPosts();
-                            } finally {
-                              setDeletingPostId(null);
-                            }
-                          }
-                        }}
+                        onClick={(event) => confirmPostDeletion(post, event.currentTarget)}
                         title="Delete post"
                         type="button"
                       >
-                        <ButtonLoader loading={deletingPostId === post.id} loadingText="Deleting..."><ActionIcon name="delete" /></ButtonLoader>
+                        <ActionIcon name="delete" />
                       </button>
                     </div>
                   </td>
@@ -484,6 +489,7 @@ function PostEditor({ categories, error, form, onClose, onSubmit, saving, setFor
 }
 
 function UsersPanel({ error, loadingStudents, loadStudents, setError, students }) {
+  const requestConfirmation = useConfirmation();
   const [studentAction, setStudentAction] = useState({ type: '', id: null });
   const [notice, setNotice] = useState('');
   const pending = students.filter((student) => student.status === 'PENDING');
@@ -491,33 +497,54 @@ function UsersPanel({ error, loadingStudents, loadStudents, setError, students }
   const busy = studentAction.id !== null || loadingStudents;
 
   async function review(student, decision) {
-    if (decision === 'reject' && !window.confirm(`Decline the sign-up request from ${student.name}?`)) return;
     setError('');
     setNotice('');
     setStudentAction({ type: decision, id: student.id });
     try {
       await reviewStudentSignup(student.id, decision);
       setNotice(`${student.name}’s sign-up was ${decision === 'approve' ? 'approved' : 'declined'}.`);
-      await loadStudents();
+      try {
+        await loadStudents();
+      } catch {
+        setError('The request was updated. Refresh the student list to see the change.');
+      }
     } catch (failure) {
+      if (decision === 'reject') throw failure;
       setError(failure.message);
     } finally {
       setStudentAction({ type: '', id: null });
     }
   }
 
-  async function removeStudent(student) {
-    if (!window.confirm(`Remove ${student.name}'s account and study history?`))
-      return;
-    setStudentAction({ type: 'remove', id: student.id });
-    try {
-      await deleteStudent(student.id);
-      await loadStudents();
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setStudentAction({ type: '', id: null });
-    }
+  function confirmDecline(student, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Decline this sign-up request?',
+      description: `${student.name} will be unable to sign in to the student portal.`,
+      confirmLabel: 'Decline request',
+      pendingLabel: 'Declining…',
+      destructive: true,
+      onConfirm: () => review(student, 'reject'),
+    });
+  }
+
+  function confirmStudentRemoval(student, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Remove this student?',
+      description: `This will permanently delete ${student.name}’s account and study history.`,
+      confirmLabel: 'Remove student',
+      pendingLabel: 'Removing…',
+      destructive: true,
+      onConfirm: async () => {
+        setError('');
+        setNotice('');
+        await deleteStudent(student.id);
+        try {
+          await loadStudents();
+        } catch {
+          setError('Student removed. Refresh the list to see the change.');
+        }
+      },
+    });
   }
 
   async function resetPassword(student) {
@@ -582,8 +609,8 @@ function UsersPanel({ error, loadingStudents, loadStudents, setError, students }
                     <button type="button" disabled={busy} aria-busy={action === 'approve'} onClick={() => review(student, 'approve')}>
                       <ButtonLoader loading={action === 'approve'} loadingText="Approving…">Approve</ButtonLoader>
                     </button>
-                    <button className="secondary-button" type="button" disabled={busy} aria-busy={action === 'reject'} onClick={() => review(student, 'reject')}>
-                      <ButtonLoader loading={action === 'reject'} loadingText="Declining…">Decline</ButtonLoader>
+                    <button aria-haspopup="dialog" className="secondary-button" type="button" disabled={busy} onClick={(event) => confirmDecline(student, event.currentTarget)}>
+                      Decline
                     </button>
                   </div>
                 </li>
@@ -648,18 +675,16 @@ function UsersPanel({ error, loadingStudents, loadStudents, setError, students }
                       <ButtonLoader loading={busyAction === 'reset'} loadingText="Resetting...">Reset password</ButtonLoader>
                     </button>}
                     <button
-                      aria-busy={busyAction === 'remove'}
+                      aria-haspopup="dialog"
                       aria-label={`Remove ${student.name}`}
                       className="delete-action"
                       disabled={studentAction.id !== null}
-                      onClick={() => removeStudent(student)}
+                      onClick={(event) => confirmStudentRemoval(student, event.currentTarget)}
                       title="Remove student"
                       type="button"
                     >
-                      <ButtonLoader loading={busyAction === 'remove'} loadingText="Removing...">
-                        <ActionIcon name="delete" />
-                        <span className="record-mobile">Remove student</span>
-                      </ButtonLoader>
+                      <ActionIcon name="delete" />
+                      <span className="record-mobile">Remove student</span>
                     </button>
                   </>
                 );
