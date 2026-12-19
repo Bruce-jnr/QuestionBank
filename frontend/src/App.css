@@ -5658,3 +5658,12 @@ body:has(.confirmation-dialog[open]) {
     padding: 22px 18px;
   }
 }
+
+@media (max-width: 900px), (pointer: coarse) {
+  input,
+  select,
+  textarea,
+  :is(.post-editor, .category-editor, .question-editor, .audit-toolbar) :is(input, select, textarea) {
+    font-size: max(16px, 1em);
+  }
+}
