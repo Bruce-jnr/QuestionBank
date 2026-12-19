@@ -8,6 +8,7 @@ const prisma = {
   admin: { findUnique: mock.fn(), findFirst: mock.fn(), updateMany: mock.fn() },
   adminAuditLog: { create: mock.fn(), findMany: mock.fn(async () => []) },
   student: { findUnique: mock.fn() },
+  loginSession: { findUnique: mock.fn(), create: mock.fn(), deleteMany: mock.fn(async () => ({ count: 0 })) },
   category: { findMany: mock.fn(), findFirst: mock.fn(), count: mock.fn() },
   question: { findMany: mock.fn(), findFirst: mock.fn(), groupBy: mock.fn() },
   comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
@@ -22,9 +23,9 @@ const emailModule = require.resolve('./services/emailService');
 const sendEmail = mock.fn();
 require.cache[emailModule] = { id: emailModule, loaded: true, exports: { sendEmail } };
 
-const { authenticateToken, authenticateStudent } = require('./middleware/auth');
+const { readLoginSession } = require('./services/loginSessionService');
 const { createRateLimiter } = require('./middleware/rateLimit');
-const { generateToken, generateStudentToken, hashPassword } = require('./src/config/auth');
+const { hashPassword } = require('./src/config/auth');
 const { checkChallenge, consumeChallenge, StaleChallenge } = require('./services/passwordResetService');
 const { updateAdminProfile, confirmAdminEmail } = require('./controllers/adminProfileController');
 const { getCategories } = require('./controllers/categoryController');
@@ -33,6 +34,8 @@ const { getAvailability, getPerformance, startSession } = require('./controllers
 const { importQuestions } = require('./controllers/questionController');
 const Comment = require('./models/Comment');
 const { mountExpressRoutes } = require('./routes/express');
+const { login } = require('./controllers/authController');
+const { generateSecret, generateSync } = require('otplib');
 
 function response() {
   return {
@@ -42,29 +45,39 @@ function response() {
   };
 }
 
-test('admin sessions require the current stored version', async () => {
-  const token = generateToken(1, 'test-admin', 1);
-  const request = { headers: { authorization: `Bearer ${token}` } };
-  const next = mock.fn();
-  const res = response();
+const adminCookie = `nclex_admin_session=${'x'.repeat(43)}`;
+const studentCookie = `nclex_student_session=${'y'.repeat(43)}`;
 
-  prisma.admin.findUnique.mock.mockImplementation(async () => ({ session_version: 1 }));
-  await authenticateToken(request, res, next);
-  assert.equal(next.mock.callCount(), 1);
-  assert.equal(request.user.userId, 1);
+function validSession(version, accounts) {
+  return {
+    session_version: version,
+    expires_at: new Date(Date.now() + 60_000),
+    idle_expires_at: new Date(Date.now() + 60_000),
+    ...accounts,
+  };
+}
 
-  prisma.admin.findUnique.mock.mockImplementation(async () => ({ session_version: 2 }));
-  await authenticateToken(request, res, next);
-  assert.equal(next.mock.callCount(), 1);
-  assert.equal(res.statusCode, 403);
+test('admin sessions require the current stored version and a valid expiry', async () => {
+  const req = { headers: { cookie: adminCookie } };
+  const admin = { id: 1, session_version: 1 };
+  const session = validSession(1, { admin });
+  prisma.loginSession.findUnique.mock.mockImplementation(async () => session);
+  assert.equal((await readLoginSession(req, 'admin')).id, 1);
+  admin.session_version = 2;
+  assert.equal(await readLoginSession(req, 'admin'), null);
+  admin.session_version = 1;
+  session.idle_expires_at = new Date(0);
+  assert.equal(await readLoginSession(req, 'admin'), null);
 });
 
 test('student authorization requires an active account', async () => {
-  prisma.student.findUnique.mock.mockImplementation(async () => ({ session_version: 1, status: 'DISABLED' }));
-  const token = generateStudentToken('test-student', 'student@example.com', 1);
-  const res = response();
-  await authenticateStudent({ headers: { authorization: `Bearer ${token}` } }, res, assert.fail);
-  assert.equal(res.statusCode, 403);
+  const student = { session_version: 1, status: 'DISABLED' };
+  prisma.loginSession.findUnique.mock.mockImplementation(async () => validSession(1, { student }));
+  const req = { headers: { cookie: studentCookie } };
+  assert.equal(await readLoginSession(req, 'student'), null);
+  student.status = 'ACTIVE';
+  student.must_change_password = true;
+  assert.equal(await readLoginSession(req, 'student'), null);
 });
 
 test('reset codes must be claimed exactly once before changing credentials', async () => {
@@ -348,17 +361,23 @@ test('Express protects and paginates the audit log for admin changes', async (co
   assert.equal(categories.status, 200);
   assert.deepEqual((await categories.json()).categories, [{ id: 1, name: 'Care', distribution: 20 }]);
 
-  const unauthenticated = await fetch(`${base}/api/comments/31/status`, { method: 'PUT' });
+  const unauthenticated = await fetch(`${base}/api/comments/31/status`, { method: 'PUT', headers: { Origin: base } });
   assert.equal(unauthenticated.status, 401);
   await unauthenticated.arrayBuffer();
 
-  prisma.admin.findUnique.mock.mockImplementation(async () => ({ session_version: 3 }));
+  prisma.loginSession.findUnique.mock.mockImplementation(async () => validSession(3, {
+    admin: { id: 1, username: 'test-admin', session_version: 3 },
+  }));
   prisma.comment.updateMany.mock.mockImplementation(async () => ({ count: 1 }));
   prisma.comment.findUnique.mock.mockImplementation(async () => ({ id: 31, status: 'approved' }));
-  const authorization = `Bearer ${generateToken(1, 'test-admin', 3)}`;
+  const blocked = await fetch(`${base}/api/comments/31/status`, {
+    method: 'PUT', headers: { Cookie: adminCookie, Origin: 'https://student.example.test' },
+  });
+  assert.equal(blocked.status, 403);
+  await blocked.arrayBuffer();
   const moderation = await fetch(`${base}/api/comments/31/status`, {
     method: 'PUT',
-    headers: { Authorization: authorization, 'Content-Type': 'application/json' },
+    headers: { Cookie: adminCookie, Origin: base, 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'approved' }),
   });
   assert.equal(moderation.status, 200);
@@ -379,9 +398,8 @@ test('Express protects and paginates the audit log for admin changes', async (co
   const noSession = await fetch(auditUrl);
   assert.equal(noSession.status, 401);
   await noSession.arrayBuffer();
-  const studentAuthorization = `Bearer ${generateStudentToken('student-id', 'student@example.com', 3)}`;
-  const student = await fetch(auditUrl, { headers: { Authorization: studentAuthorization } });
-  assert.equal(student.status, 403);
+  const student = await fetch(auditUrl, { headers: { Cookie: studentCookie } });
+  assert.equal(student.status, 401);
   await student.arrayBuffer();
 
   const rows = Array.from({ length: 26 }, (_, index) => ({
@@ -394,7 +412,7 @@ test('Express protects and paginates the audit log for admin changes', async (co
     created_at: new Date('2026-12-01T00:00:00Z'),
   }));
   prisma.adminAuditLog.findMany.mock.mockImplementation(async () => rows);
-  const audit = await fetch(auditUrl, { headers: { Authorization: authorization } });
+  const audit = await fetch(auditUrl, { headers: { Cookie: adminCookie } });
   assert.equal(audit.status, 200);
   assert.equal(audit.headers.get('cache-control'), 'no-store');
   const auditBody = await audit.json();
@@ -404,11 +422,50 @@ test('Express protects and paginates the audit log for admin changes', async (co
   assert.deepEqual(query.where, { id: { lt: 100 }, resource: 'comment' });
   assert.equal(query.take, 26);
 
-  const invalid = await fetch(`${base}/api/admin/audit-log?before=invalid`, { headers: { Authorization: authorization } });
+  const invalid = await fetch(`${base}/api/admin/audit-log?before=invalid`, { headers: { Cookie: adminCookie } });
   assert.equal(invalid.status, 400);
   await invalid.arrayBuffer();
 
-  const unsupported = await fetch(`${base}/api/comments/31/status`, { headers: { Authorization: authorization } });
+  const unsupported = await fetch(`${base}/api/comments/31/status`, { headers: { Cookie: adminCookie } });
   assert.equal(unsupported.status, 404);
   await unsupported.arrayBuffer();
+});
+
+test('admin password sign-in requires a fresh authenticator code', async (context) => {
+  const secret = generateSecret();
+  const password = 'fixture-password-only';
+  const account = {
+    id: 1, username: 'test-admin', password: await hashPassword(password),
+    session_version: 1, login_failures: 0, login_retry_at: null, last_totp_step: null,
+  };
+  const previousSecrets = process.env.ADMIN_TOTP_SECRETS;
+  process.env.ADMIN_TOTP_SECRETS = JSON.stringify({ [account.username]: secret });
+  context.after(() => {
+    if (previousSecrets === undefined) delete process.env.ADMIN_TOTP_SECRETS;
+    else process.env.ADMIN_TOTP_SECRETS = previousSecrets;
+  });
+  prisma.admin.findUnique.mock.mockImplementation(async () => ({ ...account }));
+  prisma.admin.updateMany.mock.mockImplementation(async ({ where, data }) => {
+    if (where.OR && account.last_totp_step >= data.last_totp_step) return { count: 0 };
+    Object.assign(account, data);
+    return { count: 1 };
+  });
+  prisma.$transaction.mock.mockImplementation(async (operation) => operation(prisma));
+  const request = (code) => ({ headers: {}, body: { username: account.username, password, code } });
+  const cookie = mock.fn();
+  const code = generateSync({ secret });
+  const missing = response();
+  await login(request(), missing);
+  assert.equal(missing.statusCode, 400);
+  const accepted = { ...response(), cookie };
+  await login(request(code), accepted);
+  assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.body.token, undefined);
+  assert.equal(cookie.mock.calls[0].arguments[2].httpOnly, true);
+  assert.equal(prisma.loginSession.create.mock.callCount(), 1);
+
+  const repeated = response();
+  await login(request(code), repeated);
+  assert.equal(repeated.statusCode, 401);
+  assert.equal(prisma.loginSession.create.mock.callCount(), 1);
 });

@@ -1,17 +1,14 @@
+const { logError } = require('../utils/logError');
 const { randomBytes, timingSafeEqual } = require('node:crypto');
 const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
-const { generateStudentToken } = require('../src/config/auth');
-const { publicStudent } = require('./studentController');
+const { createLoginSession, setLoginCookie } = require('../services/loginSessionService');
 
 const google = new OAuth2Client();
 const route = '/api/student/auth/google';
-const stateCookie = 'nclex_google_state';
-const sessionCookie = 'nclex_google_session';
 const stateOptions = { audience: 'nclex-student-google-state', expiresIn: 600 };
-const sessionOptions = { audience: 'nclex-student-google-claim', expiresIn: 120 };
 const googleProfile = z.object({
   sub: z.string().min(1).max(255),
   email: z.string().trim().email().max(255).transform((value) => value.toLowerCase()),
@@ -37,24 +34,23 @@ function configuration(req) {
   return { clientId, clientSecret, callback, signIn: req.portalOrigin ? '/' : '/student-sign-in' };
 }
 
-function cookieOptions(config, path) {
-  return { path, httpOnly: true, sameSite: 'lax', secure: config.callback.protocol === 'https:' };
+function stateCookie(config) {
+  const secure = config.callback.protocol === 'https:';
+  return {
+    name: secure ? '__Host-nclex_google_state' : 'nclex_google_state',
+    options: { path: '/', httpOnly: true, sameSite: 'lax', secure },
+  };
 }
 
 function readCookie(req, name, audience) {
-  const entry = req.headers.cookie?.split(';').map((part) => part.trim()).find((part) => part.startsWith(`${name}=`));
-  if (!entry) return null;
+  const entries = req.headers.cookie?.split(';').map((part) => part.trim())
+    .filter((part) => part.startsWith(`${name}=`));
+  if (entries?.length !== 1) return null;
   try {
-    return jwt.verify(entry.slice(name.length + 1), process.env.JWT_SECRET, { audience, algorithms: ['HS256'] });
+    return jwt.verify(entries[0].slice(name.length + 1), process.env.JWT_SECRET, { audience, algorithms: ['HS256'] });
   } catch {
     return null;
   }
-}
-
-function setCookie(res, name, payload, options, path, config) {
-  res.cookie(name, jwt.sign(payload, process.env.JWT_SECRET, { algorithm: 'HS256', ...options }), {
-    ...cookieOptions(config, path), maxAge: options.expiresIn * 1000,
-  });
 }
 
 function safeDestination(next, origin) {
@@ -88,7 +84,11 @@ async function startGoogle(req, res) {
   const state = randomToken();
   const nonce = randomToken();
   const { codeVerifier, codeChallenge } = await google.generateCodeVerifierAsync();
-  setCookie(res, stateCookie, { state, nonce, codeVerifier, next: safeDestination(req.query.next, config.callback.origin) }, stateOptions, `${route}/callback`, config);
+  const cookie = stateCookie(config);
+  const flow = { state, nonce, codeVerifier, next: safeDestination(req.query.next, config.callback.origin) };
+  res.cookie(cookie.name, jwt.sign(flow, process.env.JWT_SECRET, { algorithm: 'HS256', ...stateOptions }), {
+    ...cookie.options, maxAge: stateOptions.expiresIn * 1000,
+  });
   return res.redirect(303, google.generateAuthUrl({
     client_id: config.clientId,
     redirect_uri: config.callback.href,
@@ -124,9 +124,9 @@ async function finishGoogle(req, res) {
   const config = configuration(req);
   if (!config) return res.status(503).json({ error: 'Google sign-in is unavailable on this site' });
 
-  const flow = readCookie(req, stateCookie, stateOptions.audience);
-  res.clearCookie(stateCookie, cookieOptions(config, `${route}/callback`));
-  res.clearCookie(sessionCookie, cookieOptions(config, `${route}/claim`));
+  const cookie = stateCookie(config);
+  const flow = readCookie(req, cookie.name, stateOptions.audience);
+  res.clearCookie(cookie.name, cookie.options);
   const goBack = (status) => {
     const params = new URLSearchParams({ google: status });
     if (flow?.next && flow.next !== '/student-area') params.set('next', flow.next);
@@ -146,30 +146,13 @@ async function finishGoogle(req, res) {
     const student = await findOrRegister(profile.data);
     if (!student) return goBack('existing');
     if (student.status !== 'ACTIVE') return goBack(student.status.toLowerCase());
-    setCookie(res, sessionCookie, { studentId: student.id, version: student.session_version, next: flow.next }, sessionOptions, `${route}/claim`, config);
+    const token = await prisma.$transaction((tx) => createLoginSession(tx, 'student', student, req));
+    setLoginCookie(res, 'student', token);
     return goBack('complete');
   } catch (error) {
-    console.error('Google student sign-in failed:', error.code || error.name);
+    logError('Google student sign-in failed:', error, req);
     return goBack('failed');
   }
 }
 
-async function claimGoogleSession(req, res) {
-  res.set('Cache-Control', 'no-store');
-  const config = configuration(req);
-  if (!config || req.get('origin') !== config.callback.origin) return res.status(403).json({ error: 'Google sign-in is unavailable on this site' });
-  const session = readCookie(req, sessionCookie, sessionOptions.audience);
-  res.clearCookie(sessionCookie, cookieOptions(config, `${route}/claim`));
-  if (!session) return res.status(401).json({ error: 'Your Google sign-in expired. Try again.' });
-  const student = await prisma.student.findUnique({ where: { id: session.studentId } });
-  if (!student?.google_subject || student.status !== 'ACTIVE' || student.session_version !== session.version) {
-    return res.status(403).json({ error: 'Your student account is unavailable. Try signing in again.' });
-  }
-  return res.json({
-    token: generateStudentToken(student.id, student.email, student.session_version),
-    student: publicStudent(student),
-    next: safeDestination(session.next, config.callback.origin),
-  });
-}
-
-module.exports = { claimGoogleSession, finishGoogle, googleAvailability, startGoogle };
+module.exports = { finishGoogle, googleAvailability, startGoogle };

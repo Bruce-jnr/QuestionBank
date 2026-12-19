@@ -1,9 +1,11 @@
+const { logError } = require('../utils/logError');
 const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { hashPassword, newPasswordSchema } = require('../src/config/auth');
 const { sendEmail } = require('./emailService');
 const { recordAdminEvent } = require('./adminAuditService');
+const { clearLoginFailures } = require('./loginAttempts');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
@@ -96,6 +98,17 @@ async function consumeChallenge(tx, otp) {
   if (claimed.count !== 1) throw new StaleChallenge(invalidCode);
 }
 
+async function sendPasswordResetCode(accountType, account, email) {
+  const code = await issueChallenge(accountType, account, email);
+  await sendEmail({
+    category: 'Password Reset',
+    to: email,
+    subject: 'Your CBRUCENCLEX password reset code',
+    text: `Your CBRUCENCLEX password reset code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
+    html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17202a;max-width:560px"><h2>Reset your password</h2><p>Use this code to reset your CBRUCENCLEX ${accountType} password:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;padding:18px 22px;background:#f1f6fb;border-radius:10px;text-align:center">${code}</div><p>This code expires in 10 minutes. If you did not request a reset, you can safely ignore this email.</p></div>`,
+  });
+}
+
 async function requestPasswordReset(accountType, req, res) {
   const result = requestSchema.safeParse(req.body);
   if (!result.success) return res.status(400).json({ error: 'Enter a valid email address' });
@@ -104,21 +117,11 @@ async function requestPasswordReset(accountType, req, res) {
 
   try {
     const account = await findAccount(accountType, email);
-    if (!account) return res.json(neutralResponse);
-
-    const code = await issueChallenge(accountType, account, email);
-
-    await sendEmail({
-      category: 'Password Reset',
-      to: email,
-      subject: 'Your CBRUCENCLEX password reset code',
-      text: `Your CBRUCENCLEX password reset code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,
-      html: `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#17202a;max-width:560px"><h2>Reset your password</h2><p>Use this code to reset your CBRUCENCLEX ${accountType} password:</p><div style="font-size:32px;font-weight:800;letter-spacing:8px;padding:18px 22px;background:#f1f6fb;border-radius:10px;text-align:center">${code}</div><p>This code expires in 10 minutes. If you did not request a reset, you can safely ignore this email.</p></div>`,
-    });
+    if (account) await sendPasswordResetCode(accountType, account, email);
     return res.json(neutralResponse);
   } catch (error) {
     if (error.code !== 'P2034') {
-      console.error(`${accountType} password reset request failed:`, error.code || error.message);
+      logError(`${accountType} password reset request failed:`, error, req);
     }
     return res.json(neutralResponse);
   }
@@ -138,7 +141,7 @@ async function completePasswordReset(accountType, req, res) {
     await prisma.$transaction(async (tx) => {
       await consumeChallenge(tx, challenge.otp);
       const where = { id: account.id, session_version: account.session_version };
-      const data = { password, session_version: { increment: 1 } };
+      const data = { ...clearLoginFailures, password, session_version: { increment: 1 } };
       const updated = accountType === 'student'
         ? await tx.student.updateMany({ where: { ...where, email, status: 'ACTIVE', google_subject: null, password: { not: null } }, data: { ...data, must_change_password: false } })
         : await tx.admin.updateMany({ where: { ...where, email: { equals: email, mode: 'insensitive' } }, data });
@@ -152,12 +155,12 @@ async function completePasswordReset(accountType, req, res) {
     return res.json({ message: 'Your password has been reset. You can now sign in.' });
   } catch (error) {
     if (error instanceof StaleChallenge) return res.status(400).json({ error: invalidCode });
-    console.error(`${accountType} password reset error:`, error.message);
+    logError(`${accountType} password reset error:`, error, req);
     return res.status(500).json({ error: 'Unable to reset your password right now' });
   }
 }
 
 module.exports = {
   checkChallenge, codeSchema, completePasswordReset, consumeChallenge, emailSchema,
-  issueChallenge, requestPasswordReset, StaleChallenge,
+  issueChallenge, requestPasswordReset, sendPasswordResetCode, StaleChallenge,
 };

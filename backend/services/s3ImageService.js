@@ -2,6 +2,8 @@ const { PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const crypto = require('crypto');
 const path = require('path');
 
+class ImageConfigurationError extends Error {}
+
 const requiredVariables = [
   'AWS_REGION',
   'AWS_S3_BUCKET_NAME',
@@ -13,7 +15,7 @@ function configuration() {
     (name) => !process.env[name]?.trim(),
   );
   if (missing.length)
-    throw new Error(`Missing AWS image configuration: ${missing.join(', ')}`);
+    throw new ImageConfigurationError('Missing AWS image configuration');
   return {
     bucket: process.env.AWS_S3_BUCKET_NAME.trim(),
     mediaBaseUrl: process.env.AWS_MEDIA_BASE_URL.trim().replace(/\/$/, ''),
@@ -48,4 +50,4 @@ async function uploadQuestionImage(file) {
   };
 }
 
-module.exports = { uploadQuestionImage };
+module.exports = { uploadQuestionImage, ImageConfigurationError };

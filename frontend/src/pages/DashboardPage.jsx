@@ -18,6 +18,7 @@ import {
   getAdminCategories,
   getQuestions,
   getStudents,
+  logoutAdmin,
   resetStudentPassword,
   reviewStudentSignup,
   updateStudent,
@@ -39,6 +40,7 @@ export default function DashboardPage() {
   const [overviewError, setOverviewError] = useState('');
   const [students, setStudents] = useState([]);
   const [loadingStudents, setLoadingStudents] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   async function loadPosts() {
     try {
@@ -47,7 +49,7 @@ export default function DashboardPage() {
       setPosts(data.posts || []);
     } catch (requestError) {
       setError(requestError.message);
-      if (requestError.message.toLowerCase().includes('token'))
+      if (requestError.status === 401)
         window.location.assign(adminSignInUrl());
     }
   }
@@ -83,7 +85,7 @@ export default function DashboardPage() {
       })
       .catch((requestError) => {
         setOverviewError(requestError.message);
-        if (requestError.message.toLowerCase().includes('token'))
+        if (requestError.status === 401)
           window.location.assign(adminSignInUrl());
       })
       .finally(() => setOverviewLoading(false));
@@ -103,10 +105,14 @@ export default function DashboardPage() {
     }
   }
 
-  function logout() {
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
-    window.location.assign(adminSignInUrl());
+  async function logout() {
+    setLogoutError('');
+    try {
+      await logoutAdmin();
+      window.location.replace(adminSignInUrl());
+    } catch (failure) {
+      setLogoutError(failure.message);
+    }
   }
 
   const filteredPosts = posts.filter((post) => {
@@ -182,6 +188,7 @@ export default function DashboardPage() {
         type="button"
       />
       <main className="dashboard-content">
+        {logoutError && <p className="error-text" role="alert">{logoutError}</p>}
         <div className="dashboard-mobile-header">
           <button
             aria-controls="admin-sidebar"
@@ -547,20 +554,19 @@ function UsersPanel({ error, loadingStudents, loadStudents, setError, students }
     });
   }
 
-  async function resetPassword(student) {
-    const password = window.prompt(
-      `Enter a new temporary password for ${student.name}`,
-    );
-    if (!password) return;
-    setStudentAction({ type: 'reset', id: student.id });
-    try {
-      await resetStudentPassword(student.id, password);
-      window.alert('Password updated successfully.');
-    } catch (requestError) {
-      setError(requestError.message);
-    } finally {
-      setStudentAction({ type: '', id: null });
-    }
+  function resetPassword(student, trigger) {
+    requestConfirmation(trigger, {
+      title: 'Send a password reset code?',
+      description: `A reset code will be emailed to ${student.email}.`,
+      confirmLabel: 'Send reset code',
+      pendingLabel: 'Sending…',
+      onConfirm: async () => {
+        setError('');
+        setNotice('');
+        await resetStudentPassword(student.id);
+        setNotice('Password reset code sent.');
+      },
+    });
   }
 
   async function changeAccess(student) {
@@ -666,13 +672,13 @@ function UsersPanel({ error, loadingStudents, loadStudents, setError, students }
                 );
                 const secondaryActions = (
                   <>
-                    {student.signInMethod !== 'google' && <button
-                      aria-busy={busyAction === 'reset'}
+                    {student.status === 'ACTIVE' && student.signInMethod !== 'google' && <button
+                      aria-haspopup="dialog"
                       disabled={studentAction.id !== null}
-                      onClick={() => resetPassword(student)}
+                      onClick={(event) => resetPassword(student, event.currentTarget)}
                       type="button"
                     >
-                      <ButtonLoader loading={busyAction === 'reset'} loadingText="Resetting...">Reset password</ButtonLoader>
+                      Send reset code
                     </button>}
                     <button
                       aria-haspopup="dialog"

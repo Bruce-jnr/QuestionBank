@@ -48,13 +48,7 @@ export default function StudySessionPage() {
       return;
     }
     function signInAgain() {
-      localStorage.removeItem('studentToken');
-      localStorage.removeItem('student');
       window.location.replace(studentSignInUrl(window.location.pathname + window.location.search));
-    }
-    if (!localStorage.getItem('studentToken')) {
-      signInAgain();
-      return;
     }
     getExamSession(sessionId)
       .then((data) => {

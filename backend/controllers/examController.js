@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
@@ -154,7 +155,7 @@ async function startSession(req, res) {
       },
     });
   } catch (error) {
-    console.error('Start session error:', error);
+    logError('Start session error:', error, req);
     return res.status(500).json({ error: 'Unable to start a study session' });
   }
 }
@@ -166,7 +167,7 @@ async function getSession(req, res) {
       return res.status(404).json({ error: 'Study session not found' });
     return res.json({ session: sessionPayload(session) });
   } catch (error) {
-    console.error('Get session error:', error);
+    logError('Get session error:', error, req);
     return res.status(500).json({ error: 'Unable to load the study session' });
   }
 }
@@ -247,7 +248,7 @@ async function submitAnswer(req, res) {
 
     return res.json({ answer: { selected: answer.selected, saved: true } });
   } catch (error) {
-    console.error('Submit answer error:', error);
+    logError('Submit answer error:', error, req);
     return res.status(500).json({ error: 'Unable to save the answer' });
   }
 }
@@ -302,7 +303,7 @@ async function finalizeSession(req, res) {
     const completed = await loadOwnedSession(session.id, req.user.userId);
     return res.json({ session: sessionPayload(completed) });
   } catch (error) {
-    console.error('Finalize session error:', error);
+    logError('Finalize session error:', error, req);
     return res.status(500).json({ error: 'Unable to complete the session' });
   }
 }
@@ -329,7 +330,7 @@ async function getHistory(req, res) {
       })),
     });
   } catch (error) {
-    console.error('Session history error:', error);
+    logError('Session history error:', error, req);
     return res.status(500).json({ error: 'Unable to load session history' });
   }
 }
@@ -347,7 +348,7 @@ async function deleteSession(req, res) {
       return res.status(404).json({ error: 'Study session not found' });
     return res.json({ message: 'Study session deleted' });
   } catch (error) {
-    console.error('Delete session error:', error);
+    logError('Delete session error:', error, req);
     return res
       .status(500)
       .json({ error: 'Unable to delete the study session' });
@@ -415,7 +416,7 @@ async function getPerformance(req, res) {
       },
     });
   } catch (error) {
-    console.error('Performance error:', error);
+    logError('Performance error:', error, req);
     return res.status(500).json({ error: 'Unable to load performance' });
   }
 }
@@ -483,7 +484,7 @@ async function getAvailability(req, res) {
       ),
     });
   } catch (error) {
-    console.error('Question availability error:', error);
+    logError('Question availability error:', error, req);
     return res
       .status(500)
       .json({ error: 'Unable to load question availability' });

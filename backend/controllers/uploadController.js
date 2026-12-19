@@ -1,4 +1,5 @@
-const { parseMultipartFormData } = require('../utils/fileUpload');
+const { logError } = require('../utils/logError');
+const { parseMultipartFormData, UploadError } = require('../utils/fileUpload');
 async function uploadFile(req, res) {
   try {
     const { files } = await parseMultipartFormData(req);
@@ -16,10 +17,9 @@ async function uploadFile(req, res) {
       },
     });
   } catch (error) {
-    console.error('Upload error:', error);
-    return res.status(error.statusCode || 400).json({
-      error: error.message || 'File upload failed',
-    });
+    if (error instanceof UploadError) return res.status(error.status).json({ error: error.message });
+    logError('Upload error:', error, req);
+    return res.status(500).json({ error: 'File upload failed' });
   }
 }
 

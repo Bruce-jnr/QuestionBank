@@ -91,16 +91,20 @@ enum VideoStatus {
 }
 
 model Admin {
-  id         Int        @id @default(autoincrement())
-  username   String     @unique @db.VarChar(255)
-  password   String     @db.VarChar(255)
-  email      String?    @db.VarChar(255)
-  session_version Int   @default(0)
-  created_at DateTime   @default(now()) @db.Timestamp(6)
-  updated_at DateTime   @updatedAt @db.Timestamp(6)
-  posts      Post[]
-  students   Student[]  @relation("StudentCreator")
-  questions  Question[] @relation("QuestionCreator")
+  id              Int            @id @default(autoincrement())
+  username        String         @unique @db.VarChar(255)
+  password        String         @db.VarChar(255)
+  email           String?        @db.VarChar(255)
+  session_version Int            @default(0)
+  last_totp_step  Int?
+  login_failures  Int            @default(0)
+  login_retry_at  DateTime?      @db.Timestamptz(6)
+  login_sessions  LoginSession[]
+  created_at      DateTime       @default(now()) @db.Timestamp(6)
+  updated_at      DateTime       @updatedAt @db.Timestamp(6)
+  posts           Post[]
+  students        Student[]      @relation("StudentCreator")
+  questions       Question[]     @relation("QuestionCreator")
 
   @@map("admins")
 }
@@ -112,6 +116,9 @@ model Student {
   password             String?       @db.VarChar(255)
   google_subject       String?       @unique @db.VarChar(255)
   session_version      Int           @default(0)
+  login_failures       Int           @default(0)
+  login_retry_at       DateTime?     @db.Timestamptz(6)
+  login_sessions       LoginSession[]
   status               StudentStatus @default(ACTIVE)
   must_change_password Boolean       @default(true)
   access_tier          AccessTier    @default(FREE)
@@ -125,6 +132,22 @@ model Student {
 
   @@index([status])
   @@map("students")
+}
+
+model LoginSession {
+  token_hash      String    @id @db.Char(64)
+  admin_id        Int?
+  student_id      String?   @db.Uuid
+  session_version Int
+  expires_at      DateTime  @db.Timestamptz(6)
+  idle_expires_at DateTime  @db.Timestamptz(6)
+  admin           Admin?    @relation(fields: [admin_id], references: [id], onDelete: Cascade)
+  student         Student?  @relation(fields: [student_id], references: [id], onDelete: Cascade)
+
+  @@index([admin_id])
+  @@index([student_id])
+  @@index([idle_expires_at])
+  @@map("login_sessions")
 }
 
 model Question {

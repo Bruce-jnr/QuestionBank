@@ -12,20 +12,13 @@ import {
   getQuestionAvailability,
   getStudentHistory,
   getStudentPerformance,
+  logoutStudent,
   startExamSession,
   verifyStudentSession,
 } from '../services/api';
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
 import { studentSignInUrl } from '../utils/portals';
-
-function readStudent() {
-  try {
-    return JSON.parse(localStorage.getItem('student'));
-  } catch {
-    return null;
-  }
-}
 
 function sessionFocus(session) {
   if (!session.topicName) return displayTopic(session.clientNeed);
@@ -50,7 +43,7 @@ export default function StudentAreaPage() {
     new URLSearchParams(window.location.search).get('view') || 'dashboard';
   const showingStudyGuides = activeView === 'study-guides';
   const showingFlashcards = activeView === 'flashcards';
-  const [student, setStudent] = useState(readStudent);
+  const [student, setStudent] = useState(null);
   const [performance, setPerformance] = useState({
     questionsAnswered: 0,
     completedSessions: 0,
@@ -70,6 +63,7 @@ export default function StudentAreaPage() {
   });
   const [questionCount, setQuestionCount] = useState('10');
   const [error, setError] = useState('');
+  const [logoutError, setLogoutError] = useState('');
   const [starting, setStarting] = useState('');
   const [startError, setStartError] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -77,11 +71,6 @@ export default function StudentAreaPage() {
 
   useEffect(() => {
     const returnTo = window.location.pathname + window.location.search + window.location.hash;
-    if (!localStorage.getItem('studentToken')) {
-      window.location.replace(studentSignInUrl(returnTo));
-      return;
-    }
-
     const studyData = showingFlashcards || showingStudyGuides
       ? []
       : [getStudentPerformance(), getStudentHistory(), getStudyTopics(), getQuestionAvailability()];
@@ -101,7 +90,6 @@ export default function StudentAreaPage() {
             setStudyTopics(categoryData.categories || []);
             setAvailability(availabilityData);
           }
-          localStorage.setItem('student', JSON.stringify(sessionData.student));
         },
       )
       .catch((failure) => {
@@ -109,8 +97,6 @@ export default function StudentAreaPage() {
           setError(failure.message);
           return;
         }
-        localStorage.removeItem('studentToken');
-        localStorage.removeItem('student');
         window.location.replace(studentSignInUrl(returnTo));
       });
   }, [showingFlashcards, showingStudyGuides]);
@@ -157,10 +143,14 @@ export default function StudentAreaPage() {
     }
   }
 
-  function signOut() {
-    localStorage.removeItem('studentToken');
-    localStorage.removeItem('student');
-    window.location.assign(studentSignInUrl());
+  async function signOut() {
+    setLogoutError('');
+    try {
+      await logoutStudent();
+      window.location.replace(studentSignInUrl());
+    } catch (failure) {
+      setLogoutError(failure.message);
+    }
   }
 
   const initials = (student?.name || 'Student')
@@ -359,6 +349,7 @@ export default function StudentAreaPage() {
             </div>
           </div>
         </div>
+        {logoutError && <p className="student-error" role="alert">{logoutError}</p>}
         {error && !availability && <p className="student-error" role="alert">{error}</p>}
         {showingFlashcards ? (
           <FlashcardStudyPanel />

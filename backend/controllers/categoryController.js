@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const prisma = require('../src/config/database');
 const Category = require('../models/Category');
 const { auditChange } = require('../services/adminAuditService');
@@ -57,7 +58,7 @@ async function getCategories(req, res) {
       })),
     });
   } catch (error) {
-    console.error('Error fetching categories:', error);
+    logError('Error fetching categories:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -69,7 +70,7 @@ async function getAllCategories(req, res) {
     );
     return res.json({ categories });
   } catch (error) {
-    console.error('Error fetching categories:', error);
+    logError('Error fetching categories:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -88,7 +89,7 @@ async function getCategory(req, res) {
 
     return res.json({ category });
   } catch (error) {
-    console.error('Error fetching category:', error);
+    logError('Error fetching category:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -158,7 +159,7 @@ async function createCategory(req, res) {
       .status(201)
       .json({ category, message: 'Category created successfully' });
   } catch (error) {
-    console.error('Error creating category:', error);
+    logError('Error creating category:', error, req);
     if (error.code === 'P2002') {
       return res
         .status(400)
@@ -241,7 +242,7 @@ async function updateCategory(req, res) {
         .status(400)
         .json({ error: 'Category with this name or slug already exists' });
     }
-    console.error('Error updating category:', error);
+    logError('Error updating category:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -277,7 +278,7 @@ async function deleteCategory(req, res) {
     if (error.message === 'Cannot delete category that is in use by posts') {
       return res.status(400).json({ error: error.message });
     }
-    console.error('Error deleting category:', error);
+    logError('Error deleting category:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

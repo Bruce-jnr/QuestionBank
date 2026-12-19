@@ -30,6 +30,7 @@ const actions = {
   marked_pending: 'Marked pending',
   password_changed: 'Changed password',
   password_reset: 'Reset password',
+  password_reset_requested: 'Sent password reset code',
   recovery_email_changed: 'Changed recovery email',
 };
 

@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const {
@@ -153,7 +154,7 @@ async function listQuestions(req, res) {
       },
     });
   } catch (error) {
-    console.error('List questions error:', error);
+    logError('List questions error:', error, req);
     return res.status(500).json({ error: 'Unable to load questions' });
   }
 }
@@ -180,7 +181,7 @@ async function createQuestion(req, res) {
       return res.status(400).json(invalidTopic);
     if (error.code === 'P2002')
       return res.status(409).json({ error: 'Question ID already exists' });
-    console.error('Create question error:', error);
+    logError('Create question error:', error, req);
     return res.status(500).json({ error: 'Unable to create question' });
   }
 }
@@ -214,7 +215,7 @@ async function updateQuestion(req, res) {
       return res.status(400).json(invalidTopic);
     if (error.code === 'P2002')
       return res.status(409).json({ error: 'Question ID already exists' });
-    console.error('Update question error:', error);
+    logError('Update question error:', error, req);
     return res.status(500).json({ error: 'Unable to update question' });
   }
 }
@@ -244,7 +245,7 @@ async function archiveQuestion(req, res) {
   } catch (error) {
     if (error.code === 'P2025')
       return res.status(404).json({ error: 'Question not found' });
-    console.error('Archive question error:', error);
+    logError('Archive question error:', error, req);
     return res.status(500).json({ error: 'Unable to archive question' });
   }
 }
@@ -329,7 +330,7 @@ async function importQuestions(req, res) {
       });
     if (error.code === 'P2003' && result.data.some(({ topicId }) => topicId))
       return res.status(400).json(invalidTopic);
-    console.error('Import questions error:', error);
+    logError('Import questions error:', error, req);
     return res.status(500).json({ error: 'Unable to import questions' });
   }
 }

@@ -6,6 +6,13 @@ const UPLOAD_DIR = path.join(__dirname, '../public/uploads');
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 256 * 1024;
 
+class UploadError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
 function detectImageType(buffer) {
   if (
     buffer.length >= 3 &&
@@ -46,11 +53,11 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
     let contentType = req.headers['content-type'];
 
     if (!contentType || !contentType.includes('multipart/form-data')) {
-      return reject(new Error('Content-Type must be multipart/form-data'));
+      return reject(new UploadError('Content-Type must be multipart/form-data', 415));
     }
     const boundaryMatch = contentType.match(/boundary=([^;]+)/);
     if (!boundaryMatch) {
-      return reject(new Error('No boundary found in Content-Type'));
+      return reject(new UploadError('No boundary found in Content-Type'));
     }
     boundary = boundaryMatch[1].trim();
 
@@ -60,9 +67,7 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
       if (receivedBytes > MAX_REQUEST_SIZE) {
         rejected = true;
         chunks.length = 0;
-        const error = new Error('Upload request exceeds the 5MB limit');
-        error.statusCode = 413;
-        reject(error);
+        reject(new UploadError('Upload request exceeds the 5MB limit', 413));
         return;
       }
       chunks.push(chunk);
@@ -72,8 +77,8 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
       if (rejected) return;
       try {
         const buffer = Buffer.concat(chunks);
-        const fields = {};
-        const files = {};
+        const fields = Object.create(null);
+        const files = Object.create(null);
         const boundaryBuffer = Buffer.from(`--${boundary}`, 'utf8');
         const parts = [];
         let start = 0;
@@ -111,19 +116,14 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
           if (filenameMatch) {
             const filename = filenameMatch[1];
             if (cleanBody.length > MAX_FILE_SIZE) {
-              const error = new Error(
-                `File size exceeds ${MAX_FILE_SIZE / 1024 / 1024}MB limit`,
-              );
-              error.statusCode = 413;
-              return reject(error);
+              return reject(new UploadError('File size exceeds the 5MB limit', 413));
             }
             const detectedType = detectImageType(cleanBody);
             if (!detectedType) {
-              const error = new Error(
+              return reject(new UploadError(
                 'File contents are not a supported JPEG, PNG, GIF, or WebP image',
-              );
-              error.statusCode = 415;
-              return reject(error);
+                415,
+              ));
             }
             const uniqueName = `${crypto.randomBytes(16).toString('hex')}${detectedType.extension}`;
             if (persistFiles) {
@@ -154,4 +154,4 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
     req.on('error', reject);
   });
 }
-module.exports = { parseMultipartFormData };
+module.exports = { parseMultipartFormData, UploadError };

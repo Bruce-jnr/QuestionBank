@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import PasswordField from './PasswordField';
 import PasswordResetForm from './PasswordResetForm';
-import { claimStudentGoogleSession, getStudentGoogleAvailability, studentLogin, verifyStudentSession } from '../services/api';
+import { getStudentGoogleAvailability, studentLogin, verifyStudentSession } from '../services/api';
 import { studentDestination } from '../utils/portals';
 
 const googleMessages = {
@@ -15,17 +15,11 @@ const googleMessages = {
   failed: 'Google could not verify your sign-in. Try again.',
 };
 
-function storeSession(data) {
-  localStorage.setItem('studentToken', data.token);
-  localStorage.setItem('student', JSON.stringify(data.student));
-}
-
 export default function StudentSignInForm() {
   const [googleStatus] = useState(() => new URLSearchParams(window.location.search).get('google'));
   const [googleAvailable, setGoogleAvailable] = useState(null);
   const [googleError, setGoogleError] = useState('');
   const [claiming, setClaiming] = useState(googleStatus === 'complete');
-  const claim = useRef(null);
   const [credentials, setCredentials] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -37,25 +31,13 @@ export default function StudentSignInForm() {
       .then(({ available }) => { if (active) setGoogleAvailable(available); })
       .catch(() => { if (active) setGoogleAvailable(false); });
 
-    if (googleStatus === 'complete') {
-      claim.current ??= claimStudentGoogleSession();
-      claim.current.then((data) => {
-        if (!active) return;
-        storeSession(data);
-        window.location.replace(data.next);
-      }).catch((failure) => {
-        if (!active) return;
-        setGoogleError(failure.message);
-        setClaiming(false);
-      });
-    } else if (localStorage.getItem('studentToken') && !googleStatus) {
+    if (!googleStatus || googleStatus === 'complete') {
       verifyStudentSession()
         .then(() => { if (active) window.location.replace(studentDestination()); })
-        .catch(() => {
-          if (active) {
-            localStorage.removeItem('studentToken');
-            localStorage.removeItem('student');
-          }
+        .catch((failure) => {
+          if (!active || !googleStatus) return;
+          setGoogleError(failure.status === 401 ? 'Your Google sign-in expired. Try again.' : failure.message);
+          setClaiming(false);
         });
     }
     return () => { active = false; };
@@ -66,8 +48,7 @@ export default function StudentSignInForm() {
     setError('');
     setLoading(true);
     try {
-      const data = await studentLogin(credentials);
-      storeSession(data);
+      await studentLogin(credentials);
       window.location.assign(studentDestination());
     } catch (requestError) {
       setError(requestError.message);
