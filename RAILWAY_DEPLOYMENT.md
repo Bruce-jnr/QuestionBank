@@ -28,7 +28,7 @@ VITE_PORTAL_DOMAIN=cbrucenclex.com
 JWT_SECRET=replace-with-a-random-secret-at-least-32-characters-long
 ```
 
-`VITE_PORTAL_DOMAIN` takes the bare domain and is used in the frontend build. Keep credentials in Railway's backend variables. The portals use same-origin `/api` requests, so you can leave `CORS_ORIGINS` and `TRUST_PROXY` unset for this setup. Set `TRUST_RAILWAY_EDGE=true` only when traffic reaches the app through Railway's HTTP ingress and you trust the workloads that can reach it on the private network. [Railway variables](https://docs.railway.com/variables) · [Railpack Node.js options](https://railpack.com/languages/node) · [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
+`VITE_PORTAL_DOMAIN` takes the bare domain and is used in the frontend build and by Express. If you're switching a live deployment from path-based access, wait until the admin and student DNS records and HTTPS work before deploying this variable. Keep credentials in Railway's backend variables. The portals use same-origin `/api` requests, so you can leave `CORS_ORIGINS` and `TRUST_PROXY` unset for this setup. Set `TRUST_RAILWAY_EDGE=true` only when traffic reaches the app through Railway's HTTP ingress and you trust the workloads that can reach it on the private network. [Railway variables](https://docs.railway.com/variables) · [Railpack Node.js options](https://railpack.com/languages/node) · [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
 
 ### Fresh database only
 
@@ -79,7 +79,7 @@ The build installs the Mailtrap SDK, generates Prisma Client, and builds React. 
 2. In **cbrucenclex → Settings → Networking → Public Networking**, add `cbrucenclex.com` and `*.cbrucenclex.com` as custom domains. Set both target ports to `3000`.
 3. At your DNS provider, add the records Railway shows. For the apex (`@`), use CNAME flattening or an ALIAS record. For the wildcard, add both CNAME records, including the `_acme-challenge` record, and the verification TXT record. If using Cloudflare, set the `_acme-challenge` CNAME to **DNS only**.
 4. Check DNS for explicit `admin` and `student` records because they take precedence over the wildcard. If they point to the old host, remove those DNS entries at cutover so the wildcard takes effect. Preserve unrelated DNS and mail records.
-5. Click **Deploy** to apply the staged changes. Wait for the app deployment, domain verification, and HTTPS to finish. Once `VITE_PORTAL_DOMAIN` is set, use the custom domains to access the app.
+5. Click **Deploy** to apply the staged changes. After setting `VITE_PORTAL_DOMAIN`, verify that the deployment includes a new frontend build. If Railway reused an earlier image, use **Deploy Latest Commit** to rebuild. Wait for domain verification and HTTPS before opening the portals. [Railway skipped builds](https://docs.railway.com/builds/skipped-builds)
 
 | Open | Expected page |
 | --- | --- |
@@ -107,6 +107,7 @@ npm run seed
 
 - [ ] Railway deploy logs show `Database connected successfully.` and the server listening on port `3000`.
 - [ ] Admin sign-in opens `/dashboard` on the admin hostname.
+- [ ] Visiting `https://cbrucenclex.com/admin` redirects to `https://admin.cbrucenclex.com/`. Visiting `https://cbrucenclex.com/student-sign-in` redirects to `https://student.cbrucenclex.com/`.
 - [ ] Guest practice opens from the public Question Bank. On a fresh database, publish at least one free question first.
 - [ ] Student sign-in opens the student portal. If Google is enabled, approve a test signup and verify the student can sign in again.
 - [ ] Submitting the public Contact form shows a delivery event in [Mailtrap Email Logs](https://mailtrap.io/sending/email_logs). Verify a password reset email for a test account too.
@@ -115,6 +116,7 @@ npm run seed
 | --- | --- |
 | **Application failed to respond** | App logs, the private `DATABASE_URL`, `HOST=0.0.0.0`, and that `PORT` matches both target ports. |
 | **404 on a custom hostname** | Railway DNS verification and `VITE_PORTAL_DOMAIN`. Deploy a new build after changing `VITE_PORTAL_DOMAIN`. |
+| **`/admin` opens on the public hostname** | Check that the production app service has `VITE_PORTAL_DOMAIN=cbrucenclex.com` and that the deployment used a fresh build. |
 | **Mailtrap 401 or 403** | Sending permission for `MAILTRAP_KEY` and verification of the exact domain in `MAILTRAP_FROM_EMAIL`. |
 | **Google `redirect_uri_mismatch`** | The production callback matches `GOOGLE_REDIRECT_URI` and the Google OAuth client's authorized redirect URI exactly. |
 
