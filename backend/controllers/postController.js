@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const Post = require('../models/Post');
 const { auditChange } = require('../services/adminAuditService');
 async function getPosts(req, res) {
@@ -18,7 +19,7 @@ async function getPosts(req, res) {
     const result = await Post.findAll({ page, limit, search, status });
     return res.json(result);
   } catch (error) {
-    console.error('Error fetching posts:', error);
+    logError('Error fetching posts:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -37,7 +38,7 @@ async function getPost(req, res) {
 
     return res.json({ post });
   } catch (error) {
-    console.error('Error fetching post:', error);
+    logError('Error fetching post:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -90,7 +91,7 @@ async function createPost(req, res) {
     );
     return res.status(201).json({ post, message: 'Post created successfully' });
   } catch (error) {
-    console.error('Error creating post:', error);
+    logError('Error creating post:', error, req);
     if (error.code === 'P2002') {
       return res
         .status(400)
@@ -140,7 +141,7 @@ async function updatePost(req, res) {
 
     return res.json({ post, message: 'Post updated successfully' });
   } catch (error) {
-    console.error('Error updating post:', error);
+    logError('Error updating post:', error, req);
     if (error.code === 'P2002') {
       return res
         .status(400)
@@ -172,7 +173,7 @@ async function deletePost(req, res) {
 
     return res.json({ message: 'Post deleted successfully' });
   } catch (error) {
-    console.error('Error deleting post:', error);
+    logError('Error deleting post:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

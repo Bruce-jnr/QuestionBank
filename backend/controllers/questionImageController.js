@@ -1,5 +1,6 @@
-const { parseMultipartFormData } = require('../utils/fileUpload');
-const { uploadQuestionImage } = require('../services/s3ImageService');
+const { logError } = require('../utils/logError');
+const { parseMultipartFormData, UploadError } = require('../utils/fileUpload');
+const { uploadQuestionImage, ImageConfigurationError } = require('../services/s3ImageService');
 
 async function uploadImage(req, res) {
   try {
@@ -19,17 +20,12 @@ async function uploadImage(req, res) {
       },
     });
   } catch (error) {
-    console.error('Question image upload error:', error.message);
-    const configurationError = error.message.startsWith(
-      'Missing AWS image configuration',
-    );
-    return res
-      .status(error.statusCode || (configurationError ? 503 : 500))
-      .json({
-        error: configurationError
-          ? error.message
-          : 'Unable to upload the question image',
-      });
+    if (error instanceof UploadError) return res.status(error.status).json({ error: error.message });
+    logError('Question image upload error:', error, req);
+    if (error instanceof ImageConfigurationError) {
+      return res.status(503).json({ error: 'Question image storage is unavailable' });
+    }
+    return res.status(500).json({ error: 'Unable to upload the question image' });
   }
 }
 

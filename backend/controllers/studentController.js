@@ -1,12 +1,14 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
-const { auditChange } = require('../services/adminAuditService');
+const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
+const { sendPasswordResetCode } = require('../services/passwordResetService');
+const { reserveLoginAttempt, clearLoginFailures, dummyPasswordHash } = require('../services/loginAttempts');
+const { createLoginSession, setLoginCookie } = require('../services/loginSessionService');
 const { hasPremiumAccess } = require('../utils/studentAccess');
 const {
   comparePassword,
-  generateStudentToken,
-  hashPassword,
-  newPasswordSchema,
+  loginPasswordSchema,
 } = require('../src/config/auth');
 
 const updateStudentSchema = z.object({
@@ -17,11 +19,10 @@ const updateStudentSchema = z.object({
   premiumUntil: z.string().datetime().nullable().optional(),
 }).refine((data) => Object.keys(data).length > 0, 'At least one field is required');
 
-const passwordSchema = z.object({ password: newPasswordSchema });
 const approvalSchema = z.object({ decision: z.enum(['approve', 'reject']) });
 const loginSchema = z.object({
-  email: z.string().trim().email(),
-  password: z.string().min(1),
+  email: z.string().trim().email().max(255),
+  password: loginPasswordSchema,
 });
 
 function validationError(res, result) {
@@ -56,7 +57,11 @@ async function loginStudent(req, res) {
       where: { email: result.data.email.toLowerCase() },
     });
 
-    if (!student?.password || student.google_subject || !(await comparePassword(result.data.password, student.password))) {
+    if (student?.password && !student.google_subject && !await reserveLoginAttempt('student', student)) {
+      return res.status(429).json({ error: 'Too many sign-in attempts. Wait a few minutes and try again.' });
+    }
+    const valid = await comparePassword(result.data.password, student?.password || dummyPasswordHash);
+    if (!student?.password || student.google_subject || !valid) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
@@ -66,16 +71,24 @@ async function loginStudent(req, res) {
         .json({ error: 'This student account is disabled' });
     }
 
-    return res.json({
-      token: generateStudentToken(
-        student.id,
-        student.email,
-        student.session_version,
-      ),
-      student: publicStudent(student),
+    if (student.must_change_password) {
+      return res.status(403).json({ error: 'Set a new password using Forgot password before signing in.' });
+    }
+    const token = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.student.updateMany({
+        where: {
+          id: student.id, session_version: student.session_version,
+          status: 'ACTIVE', must_change_password: false, google_subject: null,
+        },
+        data: clearLoginFailures,
+      });
+      return count ? createLoginSession(tx, 'student', student, req) : null;
     });
+    if (!token) return res.status(401).json({ error: 'Sign in again' });
+    setLoginCookie(res, 'student', token);
+    return res.json({ student: publicStudent(student) });
   } catch (error) {
-    console.error('Student login error:', error);
+    logError('Student login error:', error, req);
     return res.status(500).json({ error: 'Unable to sign in' });
   }
 }
@@ -90,7 +103,7 @@ async function verifyStudent(req, res) {
     }
     return res.json({ valid: true, student: publicStudent(student) });
   } catch (error) {
-    console.error('Student verification error:', error);
+    logError('Student verification error:', error, req);
     return res.status(500).json({ error: 'Unable to verify student session' });
   }
 }
@@ -103,7 +116,7 @@ async function listStudents(req, res) {
     });
     return res.json({ students: students.map(publicStudent) });
   } catch (error) {
-    console.error('List students error:', error);
+    logError('List students error:', error, req);
     return res.status(500).json({ error: 'Unable to load students' });
   }
 }
@@ -127,7 +140,7 @@ async function reviewStudentSignup(req, res) {
     if (!reviewed) return res.status(409).json({ error: 'This sign-up request is no longer pending' });
     return res.json({ success: true });
   } catch (error) {
-    console.error('Student sign-up review error:', error.code || error.name);
+    logError('Student sign-up review error:', error, req);
     return res.status(500).json({ error: 'Unable to review the student sign-up' });
   }
 }
@@ -167,31 +180,29 @@ async function updateStudent(req, res) {
     }
     if (error.code === 'P2025')
       return res.status(404).json({ error: 'Student not found' });
-    console.error('Update student error:', error);
+    logError('Update student error:', error, req);
     return res.status(500).json({ error: 'Unable to update student' });
   }
 }
 
 async function resetStudentPassword(req, res) {
-  const result = passwordSchema.safeParse(req.body);
-  if (!result.success) return validationError(res, result);
+  if (!z.uuid().safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid student ID' });
 
   try {
-    const password = await hashPassword(result.data.password);
-    await auditChange(req.user, { action: 'password_reset', resource: 'student' }, (tx) => tx.student.update({
-      where: { id: req.params.id, google_subject: null, password: { not: null } },
-      data: {
-        password,
-        must_change_password: true,
-        session_version: { increment: 1 },
-      },
-    }));
+    const student = await prisma.student.findFirst({
+      where: { id: req.params.id, status: 'ACTIVE', google_subject: null, password: { not: null } },
+      select: { id: true, email: true, session_version: true },
+    });
+    if (!student) return res.status(404).json({ error: 'Active password-based student account not found' });
+    await sendPasswordResetCode('student', student, student.email);
+    await recordAdminEvent(prisma, req.user, {
+      action: 'password_reset_requested', resource: 'student', targetId: student.id,
+    });
     return res.json({ success: true });
   } catch (error) {
-    if (error.code === 'P2025')
-      return res.status(404).json({ error: 'Student not found' });
-    console.error('Reset student password error:', error);
-    return res.status(500).json({ error: 'Unable to reset password' });
+    if (error.code === 'P2034') return res.status(429).json({ error: 'A reset code was requested recently. Try again shortly.' });
+    logError('Reset student password error:', error, req);
+    return res.status(500).json({ error: 'Unable to send a reset code' });
   }
 }
 
@@ -206,7 +217,7 @@ async function deleteStudent(req, res) {
   } catch (error) {
     if (error.code === 'P2025')
       return res.status(404).json({ error: 'Student not found' });
-    console.error('Delete student error:', error);
+    logError('Delete student error:', error, req);
     return res.status(500).json({ error: 'Unable to remove student' });
   }
 }
@@ -215,7 +226,6 @@ module.exports = {
   deleteStudent,
   listStudents,
   loginStudent,
-  publicStudent,
   resetStudentPassword,
   reviewStudentSignup,
   updateStudent,

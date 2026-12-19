@@ -11,7 +11,7 @@ const adminRouter = express.Router();
 const commentRateLimit = createRateLimiter({ message: 'Too many comment actions. Please try again in 15 minutes.' });
 
 publicRouter.get(/^\/post\/(\d+)$/, getPostComments);
-publicRouter.post('/', commentRateLimit, express.json({ limit: '16kb', type: '*/*' }), createComment);
+publicRouter.post('/', commentRateLimit, express.json({ limit: '16kb', inflate: false, type: '*/*' }), createComment);
 publicRouter.post(/^\/(\d+)\/upvote$/, commentRateLimit, upvoteComment);
 
 adminRouter.get('/', authenticateToken, getAllComments);

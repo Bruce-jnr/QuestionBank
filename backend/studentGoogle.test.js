@@ -19,6 +19,7 @@ const records = [
   },
 ];
 const audit = [];
+const sessions = new Map();
 let created = 0;
 let nonce;
 let tokenExchanges = 0;
@@ -62,18 +63,28 @@ const database = {
       return { count: 1 };
     },
   },
-  admin: { findUnique: async () => ({ session_version: 0 }) },
+  loginSession: {
+    async create({ data }) { sessions.set(data.token_hash, data); },
+    async findUnique({ where, include }) {
+      const session = sessions.get(where.token_hash);
+      if (!session) return null;
+      return {
+        ...session,
+        ...(include.admin && session.admin_id ? { admin: { id: 1, username: 'admin', session_version: 0 } } : {}),
+        ...(include.student ? { student: records.find((student) => student.id === session.student_id) } : {}),
+      };
+    },
+    async deleteMany({ where }) {
+      if (where.student_id && sessions.get(where.token_hash)?.student_id) sessions.delete(where.token_hash);
+    },
+  },
   adminAuditLog: { create: async ({ data }) => audit.push(data) },
   $transaction: (action) => action(database),
 };
 const dbModule = require.resolve('./src/config/database');
 require.cache[dbModule] = { id: dbModule, loaded: true, exports: database };
 
-const {
-  generateToken,
-  generateStudentToken,
-  verifyToken,
-} = require('./src/config/auth');
+const { createLoginSession } = require('./services/loginSessionService');
 const { mountExpressRoutes } = require('./routes/express');
 
 test('Google sign-up requires a verified identity and admin approval before issuing a student session', async (context) => {
@@ -101,7 +112,8 @@ test('Google sign-up requires a verified identity and admin approval before issu
   const origin = 'http://127.0.0.1:' + server.address().port;
   const google = origin + '/api/student/auth/google';
   process.env.GOOGLE_REDIRECT_URI = google + '/callback';
-  const adminToken = generateToken(1, 'admin', 0);
+  const adminToken = await createLoginSession(database, 'admin', { id: 1, session_version: 0 });
+  const adminCookie = `nclex_admin_session=${adminToken}`;
   const next = '/study-session?id=example#question';
   const studentApi = origin + '/api/students/' + id;
   const sessionApi = origin + '/api/student/auth/verify';
@@ -109,7 +121,7 @@ test('Google sign-up requires a verified identity and admin approval before issu
   function post(url, body, headers = {}) {
     return fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', Origin: origin, ...headers },
       body: JSON.stringify(body),
     });
   }
@@ -153,10 +165,8 @@ test('Google sign-up requires a verified identity and admin approval before issu
     const target = new URL(response.headers.get('location'), origin);
     assert.equal(target.pathname, '/student-sign-in');
     const cookies = response.headers.getSetCookie();
-    const session = cookies.find((cookie) =>
-      /^nclex_google_session=.+; Max-Age=120;/.test(cookie),
-    );
-    return { target, session: session?.split(';')[0] };
+    const setCookie = cookies.find((cookie) => cookie.startsWith('nclex_student_session='));
+    return { target, setCookie, session: setCookie?.split(';')[0] };
   }
 
   const broken = await finish(await start(), 'incorrect-state');
@@ -184,12 +194,8 @@ test('Google sign-up requires a verified identity and admin approval before issu
     'pending',
   );
   assert.equal(created, 1);
-  const spoofedSession = generateStudentToken(id, claimProfile.email, 0);
-  const verify = () =>
-    fetch(sessionApi, {
-      headers: { Authorization: 'Bearer ' + spoofedSession },
-    });
-  assert.equal((await verify()).status, 403);
+  const verify = (cookie) => fetch(sessionApi, { headers: cookie ? { Cookie: cookie } : {} });
+  assert.equal((await verify()).status, 401);
   assert.equal(
     (await post(studentApi + '/approval', { decision: 'approve' })).status,
     401,
@@ -199,7 +205,7 @@ test('Google sign-up requires a verified identity and admin approval before issu
       await post(
         origin + '/api/students',
         {},
-        { Authorization: 'Bearer ' + adminToken },
+        { Cookie: adminCookie },
       )
     ).status,
     404,
@@ -209,7 +215,7 @@ test('Google sign-up requires a verified identity and admin approval before issu
     post(
       studentApi + '/approval',
       { decision },
-      { Authorization: 'Bearer ' + adminToken },
+      { Cookie: adminCookie },
     );
   assert.equal((await review('approve')).status, 200);
   assert.equal((await review('reject')).status, 409);
@@ -222,22 +228,18 @@ test('Google sign-up requires a verified identity and admin approval before issu
   assert.equal(approved.target.searchParams.get('next'), next);
   assert.ok(approved.session);
   assert(!approved.target.searchParams.has('token'));
-  const claim = (session = approved.session, claimOrigin = origin) =>
-    post(google + '/claim', {}, { Origin: claimOrigin, Cookie: session });
-  assert.equal(
-    (await claim(approved.session, 'https://unrelated.example.test')).status,
-    403,
-  );
-
-  const loggedIn = await claim();
+  assert.match(approved.setCookie, /HttpOnly; SameSite=Lax/);
+  const loggedIn = await verify(approved.session);
   assert.equal(loggedIn.status, 200);
-  assert.match(loggedIn.headers.get('set-cookie'), /nclex_google_session=;/);
   const result = await loggedIn.json();
-  assert.equal(verifyToken(result.token).userId, id);
-  assert.equal(result.next, next);
+  assert.equal(result.token, undefined);
+  assert.equal(result.student.id, id);
   assert.equal(result.student.signInMethod, 'google');
   assert.equal(result.student.google_subject, undefined);
-  assert.equal((await verify()).status, 200);
+  const logout = origin + '/api/student/auth/logout';
+  assert.equal((await post(logout, {}, { Origin: 'https://unrelated.example.test', Cookie: approved.session })).status, 403);
+  assert.equal((await post(logout, {}, { Cookie: approved.session })).status, 204);
+  assert.equal((await verify(approved.session)).status, 401);
   assert.equal(
     (
       await post(origin + '/api/student/auth/login', {
@@ -250,13 +252,10 @@ test('Google sign-up requires a verified identity and admin approval before issu
 
   const badNext = await finish(await start('https://unrelated.example.test/'));
   assert.equal(badNext.target.searchParams.get('next'), null);
-  assert.equal(
-    (await (await claim(badNext.session)).json()).next,
-    '/student-area',
-  );
+  assert.equal((await verify(badNext.session)).status, 200);
 
   records.find((student) => student.id === id).status = 'DISABLED';
-  assert.equal((await claim()).status, 403);
+  assert.equal((await verify(badNext.session)).status, 401);
   assert.equal(
     (await finish(await start())).target.searchParams.get('google'),
     'disabled',

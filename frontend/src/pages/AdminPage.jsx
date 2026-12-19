@@ -9,16 +9,18 @@ export default function AdminPage() {
   const [credentials, setCredentials] = useState({
     username: '',
     password: '',
+    code: '',
   });
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
 
   useEffect(() => {
-    if (localStorage.getItem('authToken'))
-      verifySession()
-        .then(() => window.location.assign('/dashboard'))
-        .catch(() => localStorage.removeItem('authToken'));
+    let active = true;
+    verifySession()
+      .then(() => { if (active) window.location.replace('/dashboard'); })
+      .catch(() => {});
+    return () => { active = false; };
   }, []);
 
   async function submit(event) {
@@ -26,9 +28,7 @@ export default function AdminPage() {
     setSubmitting(true);
     setError('');
     try {
-      const data = await login(credentials);
-      localStorage.setItem('authToken', data.token);
-      localStorage.setItem('user', JSON.stringify(data.user));
+      await login(credentials);
       window.location.assign('/dashboard');
     } catch (requestError) {
       setError(requestError.message);
@@ -83,6 +83,19 @@ export default function AdminPage() {
                     password: event.target.value,
                   })
                 }
+              />
+            </label>
+            <label>
+              Authenticator code
+              <input
+                autoComplete="one-time-code"
+                disabled={submitting}
+                inputMode="numeric"
+                maxLength={6}
+                pattern="[0-9]{6}"
+                required
+                value={credentials.code}
+                onChange={(event) => setCredentials({ ...credentials, code: event.target.value })}
               />
             </label>
             <button aria-busy={submitting} disabled={submitting} type="submit">

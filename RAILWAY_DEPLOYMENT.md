@@ -30,6 +30,18 @@ JWT_SECRET=replace-with-a-random-secret-at-least-32-characters-long
 
 `VITE_PORTAL_DOMAIN` takes the bare domain and is used in the frontend build and by Express. If you're switching a live deployment from path-based access, wait until the admin and student DNS records and HTTPS work before deploying this variable. Keep credentials in Railway's backend variables. The portals use same-origin `/api` requests, so you can leave `CORS_ORIGINS` and `TRUST_PROXY` unset for this setup. Set `TRUST_RAILWAY_EDGE=true` only when traffic reaches the app through Railway's HTTP ingress and you trust the workloads that can reach it on the private network. [Railway variables](https://docs.railway.com/variables) · [Railpack Node.js options](https://railpack.com/languages/node) · [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
 
+### Enroll admin authenticators before deploying
+
+Generate a separate authenticator key for each admin from a private terminal after installing the backend dependencies.
+
+```sh
+npm --prefix backend run admin:authenticator-key
+```
+
+Add a time-based account in the admin's authenticator app using that setup key. Use six digits and a 30-second period if the app asks. Set `ADMIN_TOTP_SECRETS` in the Railway app's Variables screen to a JSON object mapping each exact admin username to its own key. For example, use `{"your-admin-username":"PASTE_ITS_GENERATED_KEY_HERE"}` and replace both placeholders. Keep the setup keys private and store recovery copies securely. The same variable goes in your local `.env` for local administration.
+
+Existing deployments should stage this variable before deploying the release. The pre-deploy command below adds the session table and login fields. Existing admin and student sessions end at cutover, so everyone signs in again. Admin password resets still require the authenticator at sign-in. To replace a lost authenticator, generate a new key, replace its entry in Railway, and reset the admin password to revoke existing sessions.
+
 ### Fresh database only
 
 Add these variables before the first deploy. Use a unique password of at least 16 characters and a recovery inbox you control. If you restored your database, sign in with your existing administrator account.
@@ -53,6 +65,8 @@ ADMIN_EMAIL=replace-with-your-admin-recovery-address
 
 The app sets the sender name to **CBRUCENCLEX**. Password reset and recovery emails go to the account addresses. [Mailtrap Sending setup](https://docs.mailtrap.io/getting-started)
 
+Admins can email reset codes to active password-based students from **Dashboard → Users**. Students enter the code through **Forgot password? → I already have a code**. Students who still have a temporary password need to set a new one through the same form before signing in.
+
 ### Google student sign-up
 
 1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Add `https://student.cbrucenclex.com/api/student/auth/google/callback` as an authorized redirect URI.
@@ -72,6 +86,8 @@ In the app's **Settings**, set the build and deployment fields as follows.
 | Healthcheck Path | Leave blank. The app's portal routing rejects `healthcheck.railway.app`. |
 
 The build installs the Mailtrap SDK, generates Prisma Client, and builds React. Pre-deploy prepares an existing student schema for Google sign-up and applies the Prisma schema over the private database connection. Keep development dependencies available for the Prisma CLI. Review any Prisma data-loss warning against a backup before proceeding. [Railway pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Railway healthchecks](https://docs.railway.com/deployments/healthchecks)
+
+The password attempt delays are shared through PostgreSQL. Keep the app at one replica if you rely on its in-process per-IP limits. If you scale horizontally, configure a shared per-IP limit at the ingress or in the application.
 
 ## 4. Attach the domains and deploy
 

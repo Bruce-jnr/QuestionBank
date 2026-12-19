@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const Setting = require('../models/Setting');
 const { sendEmail } = require('../services/emailService');
@@ -58,7 +59,7 @@ async function submitContact(req, res) {
 
     return res.status(202).json({ message: 'Your message has been sent.' });
   } catch (error) {
-    console.error('Contact email error:', error.message);
+    logError('Contact email error:', error, req);
     return res
       .status(502)
       .json({

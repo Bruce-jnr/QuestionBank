@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const prisma = require('../src/config/database');
 const { auditChange } = require('../services/adminAuditService');
 const { publishedStudyTopicWhere } = require('../utils/studyTopics');
@@ -83,7 +84,7 @@ async function publicStudyGuide(req, res) {
       }),
     });
   } catch (error) {
-    console.error('Load study guide error:', error);
+    logError('Load study guide error:', error, req);
     return res.status(500).json({ error: 'Unable to load study guide' });
   }
 }

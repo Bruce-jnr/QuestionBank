@@ -1,31 +1,34 @@
+const { logError } = require('../utils/logError');
 const Post = require('../models/Post');
+const { z } = require('zod');
+
+const positiveInteger = (max) => z.string().regex(/^[0-9]{1,10}$/)
+  .transform(Number).pipe(z.number().int().min(1).max(max));
+const filters = z.object({
+  page: positiveInteger(1_000_000).optional(),
+  limit: positiveInteger(100).optional(),
+  search: z.string().trim().max(255).optional(),
+  category: z.string().max(100).optional(),
+  featured: z.enum(['true', 'false']).optional(),
+});
+
 async function getPublishedPosts(req, res) {
+  const result = filters.safeParse(req.query);
+  if (!result.success) return res.status(400).json({ error: 'Invalid post filters' });
+  const { page = 1, limit = 10, search = '', category, featured } = result.data;
   try {
-    const page = parseInt(req.query.page || '1', 10);
-    const limit = parseInt(req.query.limit || '10', 10);
-    const search = req.query.search || '';
-    const category = req.query.category || null;
-    const featured = req.query.featured === 'true' ? true : null;
-    if (isNaN(page) || page < 1) {
-      return res.status(400).json({ error: 'Invalid page number' });
-    }
-    if (isNaN(limit) || limit < 1 || limit > 100) {
-      return res
-        .status(400)
-        .json({ error: 'Invalid limit (must be between 1 and 100)' });
-    }
-    const result = await Post.findAll({
+    const posts = await Post.findAll({
       page,
       limit,
       search,
       status: 'published',
-      category,
-      featured,
+      category: category || null,
+      featured: featured === 'true' ? true : null,
     });
 
-    return res.json(result);
+    return res.json(posts);
   } catch (error) {
-    console.error('Error fetching published posts:', error);
+    logError('Error fetching published posts:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -45,7 +48,7 @@ async function getPostBySlug(req, res) {
 
     return res.json({ post });
   } catch (error) {
-    console.error('Error fetching post:', error);
+    logError('Error fetching post:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -53,7 +56,7 @@ async function getPostById(req, res) {
   try {
     const id = Number(req.params[0]);
 
-    if (!id || isNaN(id)) {
+    if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) {
       return res.status(400).json({ error: 'Invalid post ID' });
     }
 
@@ -65,7 +68,7 @@ async function getPostById(req, res) {
 
     return res.json({ post });
   } catch (error) {
-    console.error('Error fetching post:', error);
+    logError('Error fetching post:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

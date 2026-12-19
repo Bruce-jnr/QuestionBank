@@ -1,5 +1,7 @@
 "use strict";
 
+const { randomUUID } = require('node:crypto');
+const { logError } = require('./utils/logError');
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
@@ -21,6 +23,11 @@ const frontendIndex = path.join(frontendDir, 'index.html');
 const uploadsDir = path.resolve(__dirname, 'public/uploads');
 
 app.disable('x-powered-by');
+app.use((req, res, next) => {
+  req.id = randomUUID();
+  res.setHeader('X-Request-Id', req.id);
+  next();
+});
 if (process.env.TRUST_PROXY === 'loopback') app.set('trust proxy', 'loopback');
 app.use(securityHeaders);
 app.use(routePortals(portalDomain, { development: process.env.NODE_ENV !== 'production' }));
@@ -46,8 +53,9 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON in request body' });
   if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
+  if (error.type === 'encoding.unsupported') return res.status(415).json({ error: 'Unsupported request encoding' });
   if (error instanceof URIError && error.status === 400) return res.status(400).json({ error: 'Invalid request path' });
-  console.error('Server error:', error);
+  logError('Server error:', error, req);
   return res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -61,7 +69,7 @@ async function startServer() {
       console.log(`Server running at http://localhost:${port}`);
     });
   } catch (error) {
-    console.error('Database connection failed:', error.message);
+    logError('Database connection failed:', error);
     await prisma.$disconnect().catch(() => {});
     process.exit(1);
   }

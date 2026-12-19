@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
@@ -62,7 +63,7 @@ async function updateAdminProfile(req, res) {
       });
       return res.json({ verificationRequired: true, message: 'Check your new email address for a verification code.' });
     } catch (error) {
-      console.error('Recovery email verification delivery failed', error.code || error.statusCode);
+      logError('Recovery email verification delivery failed', error, req);
       return res.status(503).json({ error: 'Unable to send a verification code. Please try again.' });
     }
   }
@@ -117,7 +118,7 @@ async function confirmAdminEmail(req, res) {
         text: 'The recovery email for your administrator account changed. Contact site support immediately if you did not make this change.',
       });
     } catch (error) {
-      console.error('Recovery email change notification failed', error.code || error.statusCode);
+      logError('Recovery email change notification failed', error, req);
     }
   }
   return res.json({ message: 'Recovery email updated. Please sign in again.' });

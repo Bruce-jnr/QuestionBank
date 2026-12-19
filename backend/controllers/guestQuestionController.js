@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
@@ -42,7 +43,7 @@ async function getAvailability(req, res) {
       })),
     });
   } catch (error) {
-    console.error('Guest question availability error:', error);
+    logError('Guest question availability error:', error, req);
     return res
       .status(500)
       .json({ error: 'Unable to load guest question availability' });
@@ -96,7 +97,7 @@ async function startPreview(req, res) {
     const selected = sampleQuestions(questions, questionCount);
     return res.json({ questions: selected.map(studyQuestion) });
   } catch (error) {
-    console.error('Start guest preview error:', error);
+    logError('Start guest preview error:', error, req);
     return res.status(500).json({ error: 'Unable to start guest practice' });
   }
 }
@@ -130,7 +131,7 @@ async function submitAnswer(req, res) {
       rationale: question.rationale,
     });
   } catch (error) {
-    console.error('Guest answer error:', error);
+    logError('Guest answer error:', error, req);
     return res.status(500).json({ error: 'Unable to grade the answer' });
   }
 }

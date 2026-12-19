@@ -55,7 +55,7 @@ export default function PasswordResetForm({ accountType, onCancel }) {
     <form className="password-reset-form stacked-form" onSubmit={step === 'request' ? requestCode : resetPassword}>
       <h2>Reset your password</h2>
       <p>{step === 'request' ? 'Enter the email address on your account.' : 'Enter the six-digit code sent to your email.'}</p>
-      <label>Email address<input autoComplete="email" disabled={loading || step === 'reset'} name="email" onChange={(event) => setForm({ ...form, email: event.target.value })} required type="email" value={form.email} /></label>
+      <label>Email address<input autoComplete="email" disabled={loading} name="email" onChange={(event) => setForm({ ...form, email: event.target.value })} required type="email" value={form.email} /></label>
       {step === 'reset' && <>
         <label>Reset code<input autoComplete="one-time-code" inputMode="numeric" maxLength="6" onChange={(event) => setForm({ ...form, code: event.target.value.replace(/\D/g, '') })} pattern="[0-9]{6}" placeholder="000000" required value={form.code} /></label>
         <label>New password<input autoComplete="new-password" minLength="8" onChange={(event) => setForm({ ...form, password: event.target.value })} required type="password" value={form.password} /></label>
@@ -64,6 +64,11 @@ export default function PasswordResetForm({ accountType, onCancel }) {
       {notice && <p className="form-note" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
       <button aria-busy={loading} disabled={loading} type="submit"><ButtonLoader loading={loading} loadingText={step === 'request' ? 'Sending...' : 'Resetting...'}>{step === 'request' ? 'Send reset code' : 'Reset password'}</ButtonLoader></button>
+      {step === 'request' && (
+        <button className="text-button" disabled={loading} onClick={() => { setError(''); setStep('reset'); }} type="button">
+          I already have a code
+        </button>
+      )}
       <button className="text-button" disabled={loading} onClick={onCancel} type="button">Back to sign in</button>
     </form>
   );

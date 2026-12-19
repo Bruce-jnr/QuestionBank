@@ -11,7 +11,7 @@ jobs:
 
     steps:
       - name: Deploy to VPS
-        uses: appleboy/ssh-action@v1
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
@@ -34,17 +34,18 @@ jobs:
             echo "--------------------------------------"
 
             cd /var/www/QuestionBank/backend
-            npm install
+            npm ci --include=dev
 
-            echo "Generating Prisma client..."
-            npm run prisma:generate
+            echo "Applying database schema..."
+            npm run db:prepare-google
+            npm run db:push -- --skip-generate
 
             echo "--------------------------------------"
             echo "Building frontend"
             echo "--------------------------------------"
 
             cd /var/www/QuestionBank/frontend
-            npm install
+            npm ci --include=dev
             npm run build
 
             echo "--------------------------------------"

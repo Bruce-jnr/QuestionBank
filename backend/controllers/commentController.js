@@ -1,3 +1,4 @@
+const { logError } = require('../utils/logError');
 const Comment = require('../models/Comment');
 const Post = require('../models/Post');
 const { auditChange } = require('../services/adminAuditService');
@@ -29,7 +30,7 @@ async function getPostComments(req, res) {
 
     return res.json({ comments: rootComments });
   } catch (error) {
-    console.error('Error fetching comments:', error);
+    logError('Error fetching comments:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -88,7 +89,7 @@ async function createComment(req, res) {
 
     return res.status(201).json({ comment });
   } catch (error) {
-    console.error('Error creating comment:', error);
+    logError('Error creating comment:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -105,7 +106,7 @@ async function upvoteComment(req, res) {
   } catch (error) {
     if (error.code === 'P2025')
       return res.status(404).json({ error: 'Comment not found' });
-    console.error('Error upvoting comment:', error);
+    logError('Error upvoting comment:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -119,7 +120,7 @@ async function getAllComments(req, res) {
     const result = await Comment.findAll({ page, limit, status, postId });
     return res.json(result);
   } catch (error) {
-    console.error('Error fetching comments:', error);
+    logError('Error fetching comments:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -147,7 +148,7 @@ async function updateCommentStatus(req, res) {
     );
     return res.json({ comment });
   } catch (error) {
-    console.error('Error updating comment:', error);
+    logError('Error updating comment:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }
@@ -166,7 +167,7 @@ async function deleteComment(req, res) {
     );
     return res.json({ message: 'Comment deleted successfully' });
   } catch (error) {
-    console.error('Error deleting comment:', error);
+    logError('Error deleting comment:', error, req);
     return res.status(500).json({ error: 'Internal server error' });
   }
 }

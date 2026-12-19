@@ -26,7 +26,7 @@ zoom_s3_pipeline_setup.md  Planned video-processing pipeline
 
 ### Student experience
 
-- Secure login and email OTP password reset
+- Authenticator codes for admin sign-in and email codes for password resets
 - Practice and test modes
 - Filtering by client need and question type
 - Multiple-choice, multiple-response, and NGN question formats
@@ -47,13 +47,14 @@ zoom_s3_pipeline_setup.md  Planned video-processing pipeline
 
 ### Security
 
-- Five authentication attempts per 15-minute window
+- Five login requests per IP per 15 minutes and progressive delays per account
 - CORS origin allowlist
 - CSP, production HSTS, clickjacking and MIME-sniffing protection, referrer policy, and permissions policy
-- JWT-protected student and administrator APIs
+- Revocable PostgreSQL sessions in host-only HttpOnly cookies, with same-origin checks on authenticated writes
+- Admin sessions expire after 15 minutes idle or 8 hours total. Student sessions expire after one hour idle or 12 hours total.
 - Hashed passwords and hashed, expiring password-reset OTPs
 
-The included rate limiter uses application memory. Multi-instance deployments should use a shared Redis-backed limiter.
+Account delays are stored in PostgreSQL. The per-IP limiter uses application memory, so multi-instance deployments need a shared per-IP limiter.
 
 ## Requirements
 
@@ -75,6 +76,7 @@ JWT_SECRET=replace-with-at-least-32-random-characters
 ADMIN_USERNAME=replace-with-admin-username
 ADMIN_PASSWORD=replace-with-at-least-16-random-characters
 ADMIN_EMAIL=admin@cbrucenclex.com
+ADMIN_TOTP_SECRETS={}
 
 CORS_ORIGINS=http://localhost:5173
 
@@ -82,6 +84,8 @@ MAILTRAP_KEY=replace-with-your-mailtrap-email-sending-api-token
 MAILTRAP_FROM_EMAIL=noreply@cbrucenclex.com
 CONTACT_EMAIL=support@cbrucenclex.com
 ```
+
+Generate one setup key per administrator with `npm --prefix backend run admin:authenticator-key` after installing dependencies. Add each key to an authenticator app and set `ADMIN_TOTP_SECRETS` to a JSON object mapping each exact admin username to its own setup key. Keep those keys private. Follow the [Railway rollout instructions](RAILWAY_DEPLOYMENT.md#enroll-admin-authenticators-before-deploying) for a deployed site.
 
 ### Mailtrap email
 
