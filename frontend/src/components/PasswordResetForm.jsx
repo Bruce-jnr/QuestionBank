@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import ButtonLoader from './ButtonLoader';
+import PasswordField from './PasswordField';
 import { completePasswordReset, requestPasswordReset } from '../services/api';
 
 export default function PasswordResetForm({ accountType, onCancel }) {
@@ -58,8 +59,24 @@ export default function PasswordResetForm({ accountType, onCancel }) {
       <label>Email address<input autoComplete="email" disabled={loading || step === 'reset'} name="email" onChange={(event) => setForm({ ...form, email: event.target.value })} required type="email" value={form.email} /></label>
       {step === 'reset' && <>
         <label>Reset code<input autoComplete="one-time-code" inputMode="numeric" maxLength="6" onChange={(event) => setForm({ ...form, code: event.target.value.replace(/\D/g, '') })} pattern="[0-9]{6}" placeholder="000000" required value={form.code} /></label>
-        <label>New password<input autoComplete="new-password" minLength="8" onChange={(event) => setForm({ ...form, password: event.target.value })} required type="password" value={form.password} /></label>
-        <label>Confirm new password<input autoComplete="new-password" minLength="8" onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })} required type="password" value={form.confirmPassword} /></label>
+        <PasswordField
+          autoComplete="new-password"
+          label="New password"
+          minLength={8}
+          name="password"
+          onChange={(event) => setForm({ ...form, password: event.target.value })}
+          required
+          value={form.password}
+        />
+        <PasswordField
+          autoComplete="new-password"
+          label="Confirm new password"
+          minLength={8}
+          name="confirmPassword"
+          onChange={(event) => setForm({ ...form, confirmPassword: event.target.value })}
+          required
+          value={form.confirmPassword}
+        />
       </>}
       {notice && <p className="form-note" role="status">{notice}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}

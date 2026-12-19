@@ -1789,6 +1789,49 @@ button:has(.button-spinner) {
   font-weight: 600;
 }
 
+.password-field {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.password-field-control {
+  position: relative;
+}
+
+.password-field-control input {
+  min-height: 44px;
+  padding-inline-end: 52px;
+}
+
+.password-field-control input::-ms-reveal {
+  display: none;
+}
+
+.password-field-control .password-visibility-toggle {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 1px;
+  width: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  background: transparent;
+}
+
+.password-field-control .password-visibility-toggle:hover:not(:disabled) {
+  color: var(--primary);
+}
+
+.password-field-control .password-visibility-toggle:focus-visible {
+  outline-offset: -3px;
+}
+
+.password-field-control .password-visibility-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;

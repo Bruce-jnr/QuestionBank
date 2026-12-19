@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
+import PasswordField from './PasswordField';
 import PasswordResetForm from './PasswordResetForm';
 import { claimStudentGoogleSession, getStudentGoogleAvailability, studentLogin, verifyStudentSession } from '../services/api';
 import { studentDestination } from '../utils/portals';
@@ -102,11 +103,13 @@ export default function StudentSignInForm() {
             <input required autoComplete="username" name="email" type="email" value={credentials.email}
               onChange={(event) => setCredentials({ ...credentials, email: event.target.value })} />
           </label>
-          <label>
-            Password
-            <input required autoComplete="current-password" name="password" type="password" value={credentials.password}
-              onChange={(event) => setCredentials({ ...credentials, password: event.target.value })} />
-          </label>
+          <PasswordField
+            autoComplete="current-password"
+            name="password"
+            onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
+            required
+            value={credentials.password}
+          />
           {error && <p className="error-text" role="alert">{error}</p>}
           <button aria-busy={loading} disabled={loading} type="submit">
             <ButtonLoader loading={loading} loadingText="Signing in…">Open Student Area</ButtonLoader>

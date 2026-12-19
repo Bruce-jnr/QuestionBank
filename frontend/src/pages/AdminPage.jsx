@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
+import PasswordField from '../components/PasswordField';
 import PasswordResetForm from '../components/PasswordResetForm';
 import { login, verifySession } from '../services/api';
 import { publicUrl } from '../utils/portals';
@@ -69,22 +70,14 @@ export default function AdminPage() {
                 }
               />
             </label>
-            <label>
-              Password
-              <input
-                autoComplete="current-password"
-                disabled={submitting}
-                required
-                type="password"
-                value={credentials.password}
-                onChange={(event) =>
-                  setCredentials({
-                    ...credentials,
-                    password: event.target.value,
-                  })
-                }
-              />
-            </label>
+            <PasswordField
+              autoComplete="current-password"
+              disabled={submitting}
+              name="password"
+              onChange={(event) => setCredentials({ ...credentials, password: event.target.value })}
+              required
+              value={credentials.password}
+            />
             <button aria-busy={submitting} disabled={submitting} type="submit">
               <ButtonLoader loading={submitting} loadingText="Signing in...">
                 Sign in

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { confirmAdminEmail, getAdminProfile, updateAdminProfile } from '../services/api';
 import ButtonLoader from './ButtonLoader';
+import PasswordField from './PasswordField';
 
 export default function AdminAccountPanel({ onSignOut }) {
   const [profile, setProfile] = useState(null);
@@ -66,14 +67,14 @@ export default function AdminAccountPanel({ onSignOut }) {
             ) : (
               <label>Recovery email address<input autoComplete="email" maxLength={255} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label>
             )}
-            <label>Current password<input autoComplete="current-password" name="currentPassword" required type="password" /></label>
+            <PasswordField autoComplete="current-password" label="Current password" name="currentPassword" required />
             <button disabled={busy} type="submit"><ButtonLoader loading={busy} loadingText="Saving…">{pendingEmail ? 'Confirm email' : 'Send verification code'}</ButtonLoader></button>
             {pendingEmail && <button className="text-button" disabled={busy} onClick={() => setPendingEmail('')} type="button">Use a different email</button>}
           </form>
           <form className="dashboard-panel stacked-form" onSubmit={save}>
             <h2>Change password</h2>
-            <label>Current password<input autoComplete="current-password" name="currentPassword" required type="password" /></label>
-            <label>New password<input autoComplete="new-password" minLength={8} name="newPassword" required type="password" /></label>
+            <PasswordField autoComplete="current-password" label="Current password" name="currentPassword" required />
+            <PasswordField autoComplete="new-password" label="New password" minLength={8} name="newPassword" required />
             <button disabled={busy} type="submit"><ButtonLoader loading={busy} loadingText="Saving…">Change password</ButtonLoader></button>
           </form>
         </div>
