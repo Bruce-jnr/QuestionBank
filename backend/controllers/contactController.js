@@ -48,6 +48,7 @@ async function submitContact(req, res) {
     const safeMessage = escapeHtml(message).replaceAll('\n', '<br>');
 
     await sendEmail({
+      category: 'Contact Form',
       to: recipient,
       replyTo: email,
       subject: `[CBRUCENCLEX contact] ${subject}`,

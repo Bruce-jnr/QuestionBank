@@ -109,6 +109,7 @@ async function requestPasswordReset(accountType, req, res) {
     const code = await issueChallenge(accountType, account, email);
 
     await sendEmail({
+      category: 'Password Reset',
       to: email,
       subject: 'Your CBRUCENCLEX password reset code',
       text: `Your CBRUCENCLEX password reset code is ${code}. It expires in 10 minutes. If you did not request this, you can ignore this email.`,

@@ -7,7 +7,7 @@ CBRUCENCLEX is an NCLEX preparation platform with a React student experience and
 - React 19 and Vite
 - Node.js and Express
 - PostgreSQL with Prisma ORM
-- Resend transactional email
+- Mailtrap transactional email
 - Railway or VPS deployment
 
 ## Project structure
@@ -57,10 +57,10 @@ The included rate limiter uses application memory. Multi-instance deployments sh
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22.12 or newer
 - npm
 - PostgreSQL
-- A verified Resend sending domain for production email
+- A verified Mailtrap sending domain and an Email Sending API token
 
 ## Environment configuration
 
@@ -78,12 +78,18 @@ ADMIN_EMAIL=admin@cbrucenclex.com
 
 CORS_ORIGINS=http://localhost:5173
 
-RESEND_KEY=re_replace_with_your_resend_api_key
-RESEND_FROM_EMAIL=CBRUCENCLEX <noreply@cbrucenclex.com>
+MAILTRAP_KEY=replace-with-your-mailtrap-email-sending-api-token
+MAILTRAP_FROM_EMAIL=noreply@cbrucenclex.com
 CONTACT_EMAIL=support@cbrucenclex.com
 ```
 
-`RESEND_FROM_EMAIL` must use an address on the exact domain verified in Resend. An optional `backend/.env` can override root values.
+### Mailtrap email
+
+- Set `MAILTRAP_KEY` to the API token from Mailtrap Email Sending for your sending domain.
+- Set `MAILTRAP_FROM_EMAIL` to a plain email address on the exact domain verified in Mailtrap. Use `noreply@cbrucenclex.com` if that domain is verified, or an address on the verified subdomain. The app sets the sender name to CBRUCENCLEX.
+- Set `CONTACT_EMAIL` to the inbox that should receive Contact form messages. Password resets and recovery email messages use the relevant account addresses.
+
+The backend loads these variables from the root `.env`. An optional `backend/.env` can override them. Restart the backend after updating the variables. Submit the Contact form to check delivery, then open [Mailtrap Email Logs](https://mailtrap.io/sending/email_logs). [Mailtrap Email Sending setup](https://docs.mailtrap.io/getting-started)
 
 The frontend uses relative `/api` and `/uploads` URLs, so `VITE_API_URL` is not currently required. In production, Nginx should proxy those paths to the backend, or the backend can serve the built frontend directly.
 

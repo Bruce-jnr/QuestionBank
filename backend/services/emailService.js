@@ -1,53 +1,37 @@
-const RESEND_ENDPOINT = 'https://api.resend.com/emails';
+const { MailtrapClient } = require('mailtrap');
+const { z } = require('zod');
 
-function emailConfig() {
-  return {
-    apiKey: process.env.RESEND_KEY?.trim() || process.env.RESEND_API_KEY?.trim(),
-    from: process.env.RESEND_FROM_EMAIL?.trim() || 'CBRUCENCLEX <onboarding@resend.dev>',
-  };
-}
+const token = process.env.MAILTRAP_KEY?.trim();
+const sender = z.email().safeParse(process.env.MAILTRAP_FROM_EMAIL?.trim());
+const client = token && sender.success ? new MailtrapClient({ token }) : null;
 
-function resendError(statusCode, result) {
-  const providerCode = typeof result?.name === 'string' && /^[a-z_]{1,64}$/.test(result.name)
-    ? result.name
-    : 'unknown_error';
-  const providerMessage = typeof result?.message === 'string' ? result.message : '';
-  let message = `Resend rejected email delivery (HTTP ${statusCode}, ${providerCode}).`;
+async function sendEmail({ to, subject, html, text, replyTo, category }) {
+  if (!token) throw new Error('Set MAILTRAP_KEY to your Mailtrap Email Sending API token.');
+  if (!sender.success) throw new Error('Set MAILTRAP_FROM_EMAIL to an email address on your verified Mailtrap sending domain.');
 
-  if (statusCode === 403 && /domain is not verified/i.test(providerMessage)) {
-    message += ' Verify the exact RESEND_FROM_EMAIL domain in the Resend team that owns the sending key.';
-  } else if (statusCode === 403 && /only send testing emails/i.test(providerMessage)) {
-    message += ' Set RESEND_FROM_EMAIL to a sender on a verified domain to email other recipients.';
-  } else if (statusCode === 401 || statusCode === 403) {
-    message += ' Check that the Resend key is active and authorized to send from this domain.';
-  }
-
-  return Object.assign(new Error(message), { statusCode });
-}
-
-async function sendEmail({ from, to, subject, html, text, replyTo, idempotencyKey }) {
-  const config = emailConfig();
-  if (!config.apiKey) throw new Error('Resend is not configured');
-
-  const response = await fetch(RESEND_ENDPOINT, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${config.apiKey}`,
-      'Content-Type': 'application/json',
-      ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
-    },
-    body: JSON.stringify({
-      from: from || config.from,
-      to: Array.isArray(to) ? to : [to],
+  let result;
+  try {
+    result = await client.send({
+      from: { email: sender.data, name: 'CBRUCENCLEX' },
+      to: (Array.isArray(to) ? to : [to]).map((email) => ({ email })),
       subject,
       html,
       text,
-      ...(replyTo ? { reply_to: replyTo } : {}),
-    }),
-  });
+      category,
+      ...(replyTo ? { reply_to: { email: replyTo } } : {}),
+    });
+  } catch (error) {
+    const statusCode = error?.cause?.response?.status ?? error?.response?.status;
+    if (!Number.isInteger(statusCode)) throw new Error('Unable to reach the Mailtrap Email API.');
 
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw resendError(response.status, result);
+    let message = `Mailtrap rejected email delivery (HTTP ${statusCode}).`;
+    if (statusCode === 401 || statusCode === 403) {
+      message += ' Check that MAILTRAP_KEY can send from the verified domain in MAILTRAP_FROM_EMAIL.';
+    }
+    throw Object.assign(new Error(message), { statusCode });
+  }
+
+  if (result?.success !== true) throw new Error('Mailtrap did not accept the email.');
   return result;
 }
 

@@ -1,69 +1,97 @@
 # Deploy CBRUCENCLEX on Railway
 
-Use one Railway app service for the public site, admin portal, and student portal, plus one PostgreSQL service. Express serves the built React app and its APIs, and routes each request by hostname. Railway handles public routing and HTTPS.
+Deploy **one app service** for the React frontend and Express API, and **one PostgreSQL service** for the database. The app routes visitors to the public site, admin dashboard, or student portal based on the hostname.
+
+On Railway Hobby, add `cbrucenclex.com` and `*.cbrucenclex.com` to the same app service. The wildcard covers both `admin.cbrucenclex.com` and `student.cbrucenclex.com` and uses one of the two custom-domain slots. [Railway custom domains](https://docs.railway.com/networking/domains/working-with-domains#custom-domains) · [How Railway counts wildcards](https://station.railway.com/questions/custom-domain-maximum-number-a04e6013)
 
 ## 1. Create the services
 
-1. Create a Railway project and add **PostgreSQL**.
-2. Connect the GitHub repository as a second service and name it `cbrucenclex`. Select the branch that contains the portal changes.
-3. Leave the app service **Root Directory** at `/` or blank. The build needs both `frontend/` and `backend/`.
+1. In the Railway project, add **PostgreSQL** to the production environment.
+2. Add an app service named `cbrucenclex`, connect this GitHub repository, and select the branch with the deployment changes.
+3. In the app's **Settings**, leave **Root Directory** blank or set it to `/` so the build can access both `frontend/` and `backend/`.
+4. If you're moving an existing PostgreSQL database, complete [Import an existing database](#import-an-existing-database) before clicking **Deploy** on the app service. For a fresh database, continue to step 2.
 
-Railway deploys the committed files on the selected branch. The existing GitHub Actions workflow targets the old VPS, independently of Railway. Disable that workflow in GitHub when retiring the VPS. [GitHub autodeploys](https://docs.railway.com/deployments/github-autodeploys) · [Build configuration](https://docs.railway.com/builds/build-configuration)
+Railway builds from the connected GitHub branch. The repository's GitHub Actions workflow deploys to the old VPS. Disable that workflow in GitHub when you retire the VPS. [Railway GitHub deployments](https://docs.railway.com/deployments/github-autodeploys)
 
-## 2. Set the app service variables
+## 2. Add the app variables
 
-In the `cbrucenclex` service, open **Variables**. Replace the placeholders with your own values. If the database service has a different name, select its `DATABASE_URL` from Railway’s variable picker.
+Open **cbrucenclex → Variables → RAW Editor** and use these values. If the database service has a different name, select its `DATABASE_URL` with the reference variable picker. Keep your existing `JWT_SECRET` on repeat deployments. For a fresh deployment, replace the placeholder with a random secret of at least 32 characters.
 
 ```dotenv
 DATABASE_URL=${{Postgres.DATABASE_URL}}
 NODE_ENV=production
 HOST=0.0.0.0
 PORT=3000
-TRUST_RAILWAY_EDGE=true
-VITE_PORTAL_DOMAIN=cbrucenclex.com
 RAILPACK_NODE_VERSION=24
 RAILPACK_PRUNE_DEPS=false
+VITE_PORTAL_DOMAIN=cbrucenclex.com
 JWT_SECRET=replace-with-a-random-secret-at-least-32-characters-long
-ADMIN_USERNAME=replace-with-your-admin-username
-ADMIN_PASSWORD=replace-with-a-password-at-least-16-characters-long
-ADMIN_EMAIL=admin@cbrucenclex.com
 ```
 
-Generate the JWT secret locally with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Keep secrets in Railway Variables. The `VITE_` domain variable is public and is embedded in the frontend build. Use the bare domain, with no protocol, `www`, or trailing slash. Leave `TRUST_PROXY` unset for this setup. Each site calls its own `/api`, so the portal domains do not need `CORS_ORIGINS` entries. [Railway variables](https://docs.railway.com/variables) · [PostgreSQL connections](https://docs.railway.com/databases/postgresql)
+`VITE_PORTAL_DOMAIN` takes the bare domain and is used in the frontend build. Keep credentials in Railway's backend variables. The portals use same-origin `/api` requests, so you can leave `CORS_ORIGINS` and `TRUST_PROXY` unset for this setup. Set `TRUST_RAILWAY_EDGE=true` only when traffic reaches the app through Railway's HTTP ingress and you trust the workloads that can reach it on the private network. [Railway variables](https://docs.railway.com/variables) · [Railpack Node.js options](https://railpack.com/languages/node) · [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
 
-Enable `TRUST_RAILWAY_EDGE=true` when public requests go through Railway's HTTP ingress and you trust every workload that can reach the app on the private network. The rate limiter uses Railway's edge-set `X-Real-IP` in this mode. Leave the flag unset if the app is exposed through a TCP proxy or untrusted services can reach its listener. [Railway ingress guidance](https://station.railway.com/questions/railway-http-ingress-and-trusted-client-a25955eb)
+### Fresh database only
 
-For password reset, administrator recovery email verification, and the contact form, add `RESEND_KEY`, `RESEND_FROM_EMAIL` using an address on your verified sending domain, and `CONTACT_EMAIL`. For question-image uploads, add `AWS_REGION`, `AWS_S3_BUCKET_NAME`, and `AWS_MEDIA_BASE_URL`, along with credentials authorized to upload to the configured S3 prefix. The default prefix is `question-images`. Credential variables supported by the AWS SDK include `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN` for temporary credentials. Keep the existing media URL reachable if you are migrating question images.
+Add these variables before the first deploy. Use a unique password of at least 16 characters and a recovery inbox you control. If you restored your database, sign in with your existing administrator account.
 
-If the server logs a Resend 403 during password reset, open the Resend team that owns the sending key and check the exact domain in `RESEND_FROM_EMAIL`. Publish the records shown for that domain in your DNS provider and verify sending in Resend. For a verified sending subdomain, use that subdomain in `RESEND_FROM_EMAIL` and make sure the key is authorized for it. Request a fresh code once sending is verified. [Resend verified domains](https://resend.com/docs/dashboard/domains/introduction)
+```dotenv
+ADMIN_USERNAME=replace-with-your-admin-username
+ADMIN_PASSWORD=replace-with-your-admin-password
+ADMIN_EMAIL=replace-with-your-admin-recovery-address
+```
 
-## 3. Configure the build and database setup
+### Mailtrap for contact and account recovery
 
-| Railway setting | Value |
+1. In Mailtrap **Sending Domains**, add your sending domain and publish the DNS records Mailtrap gives you. Wait for verification and the compliance check.
+2. Copy the **Email Sending API token** for that domain. Add these variables to the Railway **app** service.
+
+   | Variable | Value |
+   | --- | --- |
+   | `MAILTRAP_KEY` | Paste your Mailtrap Email Sending API token. |
+   | `MAILTRAP_FROM_EMAIL` | A plain sender address on the exact verified domain, such as `noreply@cbrucenclex.com` if you verified `cbrucenclex.com`. Use the verified subdomain if applicable. |
+   | `CONTACT_EMAIL` | The inbox that should receive messages from the Contact form. |
+
+The app sets the sender name to **CBRUCENCLEX**. Password reset and recovery emails go to the account addresses. [Mailtrap Sending setup](https://docs.mailtrap.io/getting-started)
+
+### Google student sign-up
+
+1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Add `https://student.cbrucenclex.com/api/student/auth/google/callback` as an authorized redirect URI.
+2. In Railway, set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` to the client's credentials. Set `GOOGLE_REDIRECT_URI` to the exact URI above.
+3. If the OAuth app is in **Testing**, add test users or publish it before opening student sign-up. New Google users need approval under **Admin Dashboard → Users → Pending approvals** before their next sign-in. [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
+
+## 3. Set the build and deploy commands
+
+In the app's **Settings**, set the build and deployment fields as follows.
+
+| Setting | Value |
 | --- | --- |
 | Builder | Railpack |
 | Build Command | `npm ci --prefix backend --include=dev && npm ci --prefix frontend --include=dev && npm run build` |
-| Pre-Deploy Command | `npm --prefix backend run db:prepare-google && npm --prefix backend run db:push -- --skip-generate` |
+| Pre-Deploy Command | `sh -c 'npm --prefix backend run db:prepare-google && npm --prefix backend run db:push -- --skip-generate'` |
 | Start Command | `npm --prefix backend start` |
+| Healthcheck Path | Leave blank. The app's portal routing rejects `healthcheck.railway.app`. |
 
-The backend package’s `postinstall` generates Prisma Client. The frontend build writes to `frontend/dist`, and the start command serves it from Express. Keeping the development dependencies in the image lets pre-deploy use the Prisma CLI. The project currently uses `db push` because it has no committed Prisma migration history. Run schema changes against a backup or staging database first, and investigate any data-loss warning before proceeding. Pre-deploy runs on Railway’s private network, where it can reach PostgreSQL. [Railpack Node settings](https://railpack.com/languages/node) · [Railway pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command)
+The build installs the Mailtrap SDK, generates Prisma Client, and builds React. Pre-deploy prepares an existing student schema for Google sign-up and applies the Prisma schema over the private database connection. Keep development dependencies available for the Prisma CLI. Review any Prisma data-loss warning against a backup before proceeding. [Railway pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Railway healthchecks](https://docs.railway.com/deployments/healthchecks)
 
-Leave **Healthcheck Path** blank with the current code. Express checks the database before listening, but the app has no dedicated health route and the configured portal host allowlist rejects Railway’s health-check hostname. [Railway health checks](https://docs.railway.com/deployments/healthchecks)
+## 4. Attach the domains and deploy
 
-Apply the Prisma schema before starting this version. The pre-deploy command adds session versions and reset-code account bindings. Existing users will sign in again, and any previously requested reset codes must be requested again.
+1. If you're bringing over blog uploads or plan to upload images through the blog editor, configure [image storage](#image-storage).
+2. In **cbrucenclex → Settings → Networking → Public Networking**, add `cbrucenclex.com` and `*.cbrucenclex.com` as custom domains. Set both target ports to `3000`.
+3. At your DNS provider, add the records Railway shows. For the apex (`@`), use CNAME flattening or an ALIAS record. For the wildcard, add both CNAME records, including the `_acme-challenge` record, and the verification TXT record. If using Cloudflare, set the `_acme-challenge` CNAME to **DNS only**.
+4. Check DNS for explicit `admin` and `student` records because they take precedence over the wildcard. If they point to the old host, remove those DNS entries at cutover so the wildcard takes effect. Preserve unrelated DNS and mail records.
+5. Click **Deploy** to apply the staged changes. Wait for the app deployment, domain verification, and HTTPS to finish. Once `VITE_PORTAL_DOMAIN` is set, use the custom domains to access the app.
 
-The pre-deploy command also creates the admin audit log table. The dashboard shows activity recorded after this version starts.
+| Open | Expected page |
+| --- | --- |
+| `https://cbrucenclex.com` | Public homepage and Question Bank |
+| `https://admin.cbrucenclex.com` | Admin sign-in and dashboard |
+| `https://student.cbrucenclex.com` | Student sign-in and study portal |
 
-### Enable Google student sign-up
+[Railway DNS and wildcard records](https://docs.railway.com/networking/domains/working-with-domains#wildcard-domains) · [Review and deploy staged changes](https://docs.railway.com/deployments/staged-changes)
 
-1. In Google Cloud, configure the OAuth consent screen and create a **Web application** OAuth client. Add `https://student.cbrucenclex.com/api/student/auth/google/callback` as an authorized redirect URI. For local development, register `http://localhost:5173/api/student/auth/google/callback` on a development client and access the app at `http://localhost:5173`. If Google lists the app as **Testing**, add your test users or publish the app before opening sign-up to students. [Google OAuth setup](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
-2. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `GOOGLE_REDIRECT_URI` in the Railway app service. Use the exact authorized redirect URI. Use the backend environment for local values and keep the secret out of `VITE_` variables.
-3. Use the Pre-Deploy Command above to add the Google identity column and index before `db push` checks the schema. Existing student accounts keep their credentials and access. For local development, run `npm run setup`.
-4. On the student portal, select **Continue with Google**. In **Admin Dashboard → Users → Pending approvals**, approve the request. Have the student continue with Google again to enter the portal.
+## 5. Seed a fresh database and verify
 
-## 4. Initialize or transfer your data
-
-**Fresh database.** After the first successful deploy, run the seed once inside the app service. If you use the Railway CLI, link this directory to the intended project and environment, then open a shell:
+For a fresh database, link the Railway CLI to the production project and environment with `railway link`. After the first deploy succeeds, run the seed once inside the app service. The seed creates the first admin and starter site data. Running it again can overwrite the configured admin's password and recovery email, categories, and site settings. [Railway SSH](https://docs.railway.com/cli/ssh)
 
 ```bash
 railway ssh --service cbrucenclex
@@ -71,37 +99,33 @@ cd /app
 npm run seed
 ```
 
-The seed creates the initial administrator and starter site data. It updates the password and email if the configured admin username already exists, so keep it out of recurring deploy commands. [Railway SSH](https://docs.railway.com/cli/ssh)
+- [ ] Railway deploy logs show `Database connected successfully.` and the server listening on port `3000`.
+- [ ] Admin sign-in opens `/dashboard` on the admin hostname.
+- [ ] Guest practice opens from the public Question Bank. On a fresh database, publish at least one free question first.
+- [ ] Student sign-in opens the student portal. If Google is enabled, approve a test signup and verify the student can sign in again.
+- [ ] Submitting the public Contact form shows a delivery event in [Mailtrap Email Logs](https://mailtrap.io/sending/email_logs). Verify a password reset email for a test account too.
 
-**Existing database.** To preserve users, questions, flashcards, sessions, and blog records, restore a PostgreSQL dump into an empty Railway database before the app first runs its pre-deploy command. If connecting from your own machine, use Railway’s external database connection for the restore and keep the app on the private `DATABASE_URL` reference. For a PostgreSQL custom-format dump, set the two connection URLs in your shell and use:
-
-```bash
-pg_dump --format=custom --no-owner --no-privileges --file=nclex.dump "$SOURCE_DATABASE_URL"
-pg_restore --single-transaction --no-owner --no-privileges --dbname="$RAILWAY_DATABASE_PUBLIC_URL" nclex.dump
-```
-
-Check the restored data before switching traffic. If you temporarily enabled public database access for the restore, you can remove it once the transfer is complete. [Railway PostgreSQL connections](https://docs.railway.com/databases/postgresql)
-
-**Uploaded blog images.** Add a volume to the app service at `/app/backend/public/uploads` before accepting uploads. If migrating, copy your existing `backend/public/uploads/` files into that mounted directory. Keep one app replica with this setup. Question images stored in S3 continue to use S3. [Railway volumes](https://docs.railway.com/volumes)
-
-## 5. Attach the domains
-
-Under **Settings → Networking → Public Networking**, add each hostname below as a custom domain on the **same app service**. Use target port `3000` for each.
-
-| Hostname | What opens |
+| If you see | Check |
 | --- | --- |
-| `cbrucenclex.com` | Public homepage and guest Question Bank |
-| `admin.cbrucenclex.com` | Admin sign-in and dashboard |
-| `student.cbrucenclex.com` | Student sign-in, study sessions, and flashcards |
+| **Application failed to respond** | App logs, the private `DATABASE_URL`, `HOST=0.0.0.0`, and that `PORT` matches both target ports. |
+| **404 on a custom hostname** | Railway DNS verification and `VITE_PORTAL_DOMAIN`. Deploy a new build after changing `VITE_PORTAL_DOMAIN`. |
+| **Mailtrap 401 or 403** | Sending permission for `MAILTRAP_KEY` and verification of the exact domain in `MAILTRAP_FROM_EMAIL`. |
+| **Google `redirect_uri_mismatch`** | The production callback matches `GOOGLE_REDIRECT_URI` and the Google OAuth client's authorized redirect URI exactly. |
 
-Copy the routing record and the verification TXT record Railway shows for each hostname into your DNS provider. For the apex (`@`), use a provider that supports CNAME flattening or a compatible ALIAS/ANAME record. Keep mail-related and unrelated DNS records in place. Wait for verification and the HTTPS certificates. If you also use `www.cbrucenclex.com`, attach it as a fourth hostname or redirect it to the apex with your DNS provider’s redirect service.
+## Import an existing database
 
-Railway currently documents a limit of two custom domains per Hobby service, so plan for Pro when attaching all three exact hostnames to one service. A generated Railway hostname can be used for a temporary preview with `VITE_PORTAL_DOMAIN` blank. Once the split is enabled, use the custom domains because the app’s hostname allowlist rejects the generated hostname. [Custom domains, plan limits, and HTTPS](https://docs.railway.com/networking/domains/working-with-domains)
+Do this before the first app deployment if you're moving your users, questions, study sessions, and content to a new Railway PostgreSQL service.
 
-## 6. Verify the deployment
+1. Back up your source PostgreSQL database and confirm the Railway target database is empty.
+2. For a restore from your machine, enable **Public Access** on the Railway PostgreSQL service and get its `DATABASE_PUBLIC_URL`. Set `SOURCE_DATABASE_URL` and `RAILWAY_DATABASE_PUBLIC_URL` in your local shell to the old database URL and the Railway public URL, respectively.
+3. Create the dump and restore it into the empty target. Check the restored records before switching traffic. Keep the app's `DATABASE_URL` on the private reference. Remove temporary public access after the transfer if you no longer need it. [Railway PostgreSQL connections](https://docs.railway.com/databases/postgresql#connecting-externally) · [PostgreSQL backups and restores](https://www.postgresql.org/docs/current/backup-dump.html)
 
-- In Railway’s deploy logs, look for `Database connected successfully.` followed by the server listening on port `3000`.
-- Open the public Question Bank and check guest practice. Follow **Student Area** and sign in on the student hostname.
-- Open the admin hostname and sign in. Check that `/dashboard` stays on that hostname. Review a pending student sign-up or publish a test deck using your normal admin workflow.
-- Check that public bookmarks such as `/admin` and `/student-area?view=flashcards` redirect to the intended domains. Users with an old browser session sign in again on their new hostname.
-- If Railway shows **Application failed to respond**, check `HOST`, `PORT`, target ports, and the database connection in the logs. If only the custom hostname returns **404**, check Railway’s domain verification and the app’s `VITE_PORTAL_DOMAIN` value. Rebuild after changing that value. [Railway networking troubleshooting](https://docs.railway.com/networking/troubleshooting/application-failed-to-respond)
+   ```powershell
+   pg_dump --format=custom --file=nclex.dump "$env:SOURCE_DATABASE_URL"
+   pg_restore --single-transaction --no-owner --no-privileges --dbname="$env:RAILWAY_DATABASE_PUBLIC_URL" nclex.dump
+   ```
+
+## Image storage
+
+- **Blog images.** Before accepting uploads, add a Railway volume to the app service at `/app/backend/public/uploads` and use one app replica. If migrating from the VPS, copy its existing upload files into the mounted directory. [Railway volumes](https://docs.railway.com/volumes)
+- **Question images.** Set `AWS_REGION`, `AWS_S3_BUCKET_NAME`, and `AWS_MEDIA_BASE_URL`. Supply S3 credentials with permission to upload to the configured prefix through `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, plus `AWS_SESSION_TOKEN` for temporary credentials. `AWS_S3_IMAGE_PREFIX` defaults to `question-images`. Keep existing media URLs reachable when migrating.

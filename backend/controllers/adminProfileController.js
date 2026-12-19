@@ -55,6 +55,7 @@ async function updateAdminProfile(req, res) {
     try {
       const code = await issueChallenge(challengeType, admin, email);
       await sendEmail({
+        category: 'Account Recovery',
         to: email,
         subject: 'Verify your CBRUCENCLEX recovery email',
         text: `Your recovery email verification code is ${code}. It expires in 10 minutes.`,
@@ -110,12 +111,13 @@ async function confirmAdminEmail(req, res) {
   if (admin.email) {
     try {
       await sendEmail({
+        category: 'Account Recovery',
         to: admin.email,
         subject: 'Your CBRUCENCLEX recovery email changed',
         text: 'The recovery email for your administrator account changed. Contact site support immediately if you did not make this change.',
       });
     } catch (error) {
-      console.error('Recovery email change notification failed', error.statusCode);
+      console.error('Recovery email change notification failed', error.code || error.statusCode);
     }
   }
   return res.json({ message: 'Recovery email updated. Please sign in again.' });
