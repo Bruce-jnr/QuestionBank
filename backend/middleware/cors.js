@@ -8,19 +8,24 @@ function configuredOrigins(value = process.env.CORS_ORIGINS) {
   return new Set(value.split(',').map((origin) => origin.trim()).filter(Boolean));
 }
 
-function cors(options = {}) {
-  const allowedOrigins = configuredOrigins(options.origins);
+function cors({ origins, railwayDomain = process.env.RAILWAY_PUBLIC_DOMAIN } = {}) {
+  const allowedOrigins = configuredOrigins(origins);
+  const railwayHost = railwayDomain?.trim().toLowerCase();
+  const railwayOrigin = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.up\.railway\.app$/.test(railwayHost)
+    ? 'https://' + railwayHost
+    : null;
 
   return function corsMiddleware(req, res, next) {
     const origin = req.headers.origin;
+    const isRailwayOrigin = origin === railwayOrigin && req.headers.host?.toLowerCase() === railwayHost;
+    res.vary('Origin');
 
-    if (origin && origin !== req.portalOrigin && !allowedOrigins.has(origin)) {
+    if (origin && origin !== req.portalOrigin && !isRailwayOrigin && !allowedOrigins.has(origin)) {
       return res.status(403).json({ error: 'Origin is not allowed by CORS' });
     }
 
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
-      res.setHeader('Vary', 'Origin');
     }
 
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');

@@ -5,30 +5,47 @@ const express = require('express');
 const { cors } = require('./middleware/cors');
 const { routePortals } = require('./middleware/portals');
 
+const railwayHost = 'preview-production.up.railway.app';
 let server;
-before(async () => {
+let previewServer;
+
+function startServer(domain) {
   const app = express();
-  app.use(routePortals('example.com'));
-  app.use(cors({ origins: 'https://other.example.com' }));
+  app.use(routePortals(domain));
+  app.use(cors({ origins: 'https://other.example.com', railwayDomain: railwayHost }));
+  app.get('/assets/app.js', (_req, res) => res.type('js').send(''));
+  app.get('/assets/app.css', (_req, res) => res.type('css').send(''));
   app.use((_req, res) => res.sendStatus(200));
-  server = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const listener = app.listen(0, '127.0.0.1', () => resolve(listener));
     listener.once('error', reject);
   });
-});
-after(() => server?.close());
+}
 
-function get(host, path, { method = 'GET', origin } = {}) {
+before(async () => {
+  server = await startServer('example.com');
+  previewServer = await startServer('');
+});
+after(() => {
+  server?.close();
+  previewServer?.close();
+});
+
+function get(host, path, { method = 'GET', origin, instance = server, includeHeaders = false } = {}) {
   return new Promise((resolve, reject) => {
     const outgoing = request({
       hostname: '127.0.0.1',
-      port: server.address().port,
+      port: instance.address().port,
       headers: { Host: host, ...(origin ? { Origin: origin } : {}) },
       method,
       path,
     }, (response) => {
       response.resume();
-      resolve({ status: response.statusCode, location: response.headers.location });
+      resolve({
+        status: response.statusCode,
+        location: response.headers.location,
+        ...(includeHeaders ? { headers: response.headers } : {}),
+      });
     });
     outgoing.on('error', reject);
     outgoing.end();
@@ -93,4 +110,22 @@ test('local redirects preserve the development server port', () => {
   middleware({ headers: { host: 'localhost:5173' }, url: '/admin', method: 'GET' }, response, assert.fail);
   assert.equal(response.statusCode, 302);
   assert.equal(headers.Location, 'http://admin.localhost:5173/');
+});
+
+test('Railway preview serves assets and APIs for its own HTTPS origin', async () => {
+  const origin = `https://${railwayHost}`;
+  const preview = { instance: previewServer, includeHeaders: true };
+  for (const [path, type] of [['/assets/app.js', /javascript/], ['/assets/app.css', /text\/css/]]) {
+    const response = await get(railwayHost, path, { ...preview, origin });
+    assert.equal(response.status, 200);
+    assert.match(response.headers['content-type'], type);
+    assert.equal(response.headers['access-control-allow-origin'], origin);
+    assert.equal(response.headers.vary, 'Origin');
+  }
+  const endpoint = '/api/public/contact';
+  assert.equal((await get(railwayHost, endpoint, { ...preview, method: 'POST', origin })).status, 200);
+  assert.equal((await get(railwayHost, endpoint, { ...preview, method: 'POST', origin: 'https://other.example.com' })).status, 200);
+  assert.equal((await get(railwayHost, endpoint, { ...preview, method: 'POST', origin: 'https://different.up.railway.app' })).status, 403);
+  assert.equal((await get('different.up.railway.app', endpoint, { ...preview, method: 'POST', origin })).status, 403);
+  assert.equal((await get(railwayHost, endpoint, { origin })).status, 404);
 });

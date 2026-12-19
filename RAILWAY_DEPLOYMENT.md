@@ -89,6 +89,12 @@ The build installs the Mailtrap SDK, generates Prisma Client, and builds React. 
 
 [Railway DNS and wildcard records](https://docs.railway.com/networking/domains/working-with-domains#wildcard-domains) · [Review and deploy staged changes](https://docs.railway.com/deployments/staged-changes)
 
+### Preview on the Railway URL before connecting DNS
+
+Leave `VITE_PORTAL_DOMAIN` unset for the preview deployment. The public site, `/admin`, and `/student-sign-in` then share the generated Railway hostname. The backend accepts its own HTTPS origin when Railway supplies that hostname through `RAILWAY_PUBLIC_DOMAIN`.
+
+If the browser shows a blank page and scripts or styles return `Origin is not allowed by CORS`, add the exact HTTPS preview origin to `CORS_ORIGINS` in the app service. For this service, use `https://cbrucenclex-production.up.railway.app` without a trailing slash. Preserve any existing entries by separating origins with commas. Apply the staged change and reload. Once you set `VITE_PORTAL_DOMAIN=cbrucenclex.com`, rebuild and use the custom domains. [Railway-provided domains](https://docs.railway.com/networking/domains/working-with-domains#railway-provided-domains) · [Railway system variables](https://docs.railway.com/variables/reference)
+
 ## 5. Seed a fresh database and verify
 
 For a fresh database, link the Railway CLI to the production project and environment with `railway link`. After the first deploy succeeds, run the seed once inside the app service. The seed creates the first admin and starter site data. Running it again can overwrite the configured admin's password and recovery email, categories, and site settings. [Railway SSH](https://docs.railway.com/cli/ssh)
