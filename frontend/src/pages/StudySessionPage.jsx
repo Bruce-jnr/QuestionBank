@@ -4,6 +4,7 @@ import ButtonLoader from '../components/ButtonLoader';
 import DragDropAnswer from '../components/DragDropAnswer';
 import MatrixAnswer from '../components/MatrixAnswer';
 import NumericAnswer from '../components/NumericAnswer';
+import RichTextContent from '../components/RichTextContent';
 import { useConfirmation } from '../components/confirmation';
 import { answerText, displayTopic, numericQuestionType } from '../data/studyQuestions';
 import { studentSignInUrl } from '../utils/portals';
@@ -254,7 +255,7 @@ export default function StudySessionPage() {
                   <strong>Correct answer:</strong>{' '}
                   {answerText(question, question.correctAnswers)}
                 </p>
-                <p>{question.rationale}</p>
+                <RichTextContent value={question.rationale} />
               </div>
             </details>
           ))}
@@ -380,7 +381,7 @@ export default function StudySessionPage() {
               {feedback.isCorrect ? 'Correct' : 'Review this answer'}
             </strong>
             {numeric && <p>Correct answer: {answerText(currentQuestion, feedback.correctAnswers)}</p>}
-            <p>{feedback.rationale}</p>
+            <RichTextContent value={feedback.rationale} />
           </div>
         )}
         {error && <p className="student-error" role="alert">{error}</p>}

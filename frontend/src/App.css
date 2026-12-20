@@ -3962,10 +3962,6 @@ body:has(.confirmation-dialog[open]) {
   resize: vertical;
 }
 
-.post-editor .post-content-input {
-  min-height: 250px;
-}
-
 .post-form-grid .post-featured-toggle {
   grid-column: 1 / -1;
   display: flex;

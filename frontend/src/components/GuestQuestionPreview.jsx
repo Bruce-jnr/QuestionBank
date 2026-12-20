@@ -4,6 +4,7 @@ import DragDropAnswer from './DragDropAnswer';
 import { answerText, clientNeeds as clientNeedOptions, numericQuestionType, questionTypes as questionTypeOptions } from '../data/studyQuestions';
 import MatrixAnswer from './MatrixAnswer';
 import NumericAnswer from './NumericAnswer';
+import RichTextContent from './RichTextContent';
 import { studentSignInUrl } from '../utils/portals';
 import {
   getGuestQuestionAvailability,
@@ -275,7 +276,7 @@ export default function GuestQuestionPreview() {
             <div className={`answer-feedback ${feedback.isCorrect ? 'correct' : 'review'}`} role="status">
               <strong>{feedback.isCorrect ? 'Correct' : 'Review this answer'}</strong>
               {numeric && <p>Correct answer: {answerText(currentQuestion, feedback.correctAnswers)}</p>}
-              <p>{feedback.rationale}</p>
+              <RichTextContent value={feedback.rationale} />
             </div>
           )}
           {error && <p className="student-error" role="alert">{error}</p>}

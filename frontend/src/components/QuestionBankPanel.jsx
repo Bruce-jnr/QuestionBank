@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
 import AdminRecordDetails from './AdminRecordDetails';
@@ -13,6 +13,8 @@ import {
   uploadQuestionImage,
   updateQuestion,
 } from '../services/api';
+
+const RichTextEditor = lazy(() => import('./RichTextEditor'));
 
 const emptyQuestion = {
   externalId: '',
@@ -301,9 +303,13 @@ export default function QuestionBankPanel({ onManageTopics }) {
 
   async function saveQuestion(event) {
     event.preventDefault();
+    setNotice('');
+    if (!form.rationale.trim()) {
+      setError('Enter the answer rationale.');
+      return;
+    }
     setSaving(true);
     setError('');
-    setNotice('');
     try {
       if (form.questionType === 'MATRIX_GRID') {
         const unansweredRow = form.content.matrix.rows.find((row) =>
@@ -1035,14 +1041,15 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
             placeholder="a or a, c"
           />
         </label>}
-        <label>
-          Rationale
-          <textarea
-            required
+        <Suspense fallback={<p role="status">Loading rationale editor…</p>}>
+          <RichTextEditor
+            disabled={saving}
+            label="Rationale"
+            onChange={(value) => setField('rationale', value)}
+            placeholder="Explain how to arrive at the correct answer…"
             value={form.rationale}
-            onChange={(event) => setField('rationale', event.target.value)}
           />
-        </label>
+        </Suspense>
         <div className="question-editor-actions">
           <button
             className="secondary-button"

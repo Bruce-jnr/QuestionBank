@@ -1,0 +1,169 @@
+.rich-text-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--admin-body);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.rich-text-frame {
+  overflow: hidden;
+  border: 1px solid var(--admin-line, var(--line));
+  border-radius: 10px;
+  background: white;
+  color: var(--admin-ink, var(--ink));
+  font-weight: 400;
+}
+
+.rich-text-frame:focus-within {
+  border-color: var(--admin-primary, var(--primary));
+}
+
+.rich-text-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 7px;
+  border-bottom: 1px solid var(--admin-line, var(--line));
+  background: var(--admin-soft, #f4f7fb);
+}
+
+.admin-modal .rich-text-toolbar button {
+  min-height: 36px;
+  min-width: 36px;
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--admin-ink, var(--ink));
+  background: transparent;
+  font-size: 0.85rem;
+  box-shadow: none;
+}
+
+.admin-modal .rich-text-toolbar button:hover:not(:disabled),
+.admin-modal .rich-text-toolbar button[aria-pressed='true'] {
+  border-color: var(--admin-line, var(--line));
+  color: var(--admin-primary, var(--primary));
+  background: white;
+}
+
+.rich-text-toolbar button:disabled {
+  opacity: 0.45;
+}
+
+.rich-text-table-actions {
+  background: white;
+}
+
+.rich-text-frame .tiptap {
+  min-height: 9rem;
+  padding: 12px;
+  outline: none;
+}
+
+.post-content-field .tiptap {
+  min-height: 15rem;
+}
+
+.rich-text-frame .tiptap:has(> p:only-child > .ProseMirror-trailingBreak:only-child)::before {
+  position: absolute;
+  color: var(--admin-muted, var(--muted));
+  content: attr(data-placeholder);
+  pointer-events: none;
+}
+
+.rich-text-content {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.rich-text-content p {
+  margin: 0;
+}
+
+.rich-text-content p + p {
+  margin-top: 0.4em;
+}
+
+.rich-text-content ul,
+.rich-text-content ol {
+  margin-block: 0.55em;
+  padding-inline-start: 1.65em;
+}
+
+.rich-text-content ul { list-style: disc outside; }
+.rich-text-content ol { list-style: decimal outside; }
+.rich-text-content li + li { margin-top: 0.2em; }
+
+.rich-text-table,
+.rich-text-content .tableWrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  margin-block: 0.75em;
+}
+
+.rich-text-content table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.rich-text-content th,
+.rich-text-content td {
+  min-width: 5rem;
+  border: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: start;
+  vertical-align: top;
+}
+
+.rich-text-content th {
+  color: var(--ink);
+  background: var(--admin-soft, #f4f7fb);
+  font-weight: 700;
+}
+
+.rich-text-content td {
+  background: white;
+}
+
+.rich-text-content .selectedCell {
+  outline: 2px solid var(--admin-primary, var(--primary));
+  outline-offset: -2px;
+}
+
+.answer-feedback .rich-text-content {
+  margin-top: 6px;
+}
+
+.rich-text-fraction {
+  margin-inline: 0.14em;
+  font-size: 1em;
+}
+
+.fraction-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fraction-form label {
+  display: grid;
+  gap: 6px;
+}
+
+.fraction-form input {
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-control);
+  font-size: 1rem;
+}
+
+.fraction-form .confirmation-actions {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import CategoryPanel from '../components/CategoryPanel';
 import FlashcardAdminPanel from '../components/FlashcardAdminPanel';
@@ -29,6 +29,8 @@ import {
 import { formatDate } from '../utils/formatDate';
 import useOffcanvas from '../utils/useOffcanvas';
 import { adminSignInUrl, publicUrl } from '../utils/portals';
+
+const RichTextEditor = lazy(() => import('../components/RichTextEditor'));
 
 export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
@@ -446,6 +448,10 @@ function PostEditor({ onClose, onSaved, post }) {
   async function submitPost(event) {
     event.preventDefault();
     if (busy) return;
+    if (!form.content.trim()) {
+      setError('Enter the post content.');
+      return;
+    }
     setSaving(true);
     setError('');
     const payload = {
@@ -508,7 +514,16 @@ function PostEditor({ onClose, onSaved, post }) {
           </label>
           <label>Status<select value={form.status} onChange={(event) => setField('status', event.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <label className="full-field">Excerpt<textarea value={form.excerpt} onChange={(event) => setField('excerpt', event.target.value)} placeholder="A short summary shown on the blog page" /></label>
-          <label className="full-field">Content<textarea className="post-content-input" required value={form.content} onChange={(event) => setField('content', event.target.value)} placeholder="Write the article content..." /></label>
+          <Suspense fallback={<p className="full-field" role="status">Loading content editor…</p>}>
+            <RichTextEditor
+              className="full-field post-content-field"
+              disabled={saving}
+              label="Content"
+              onChange={(value) => setField('content', value)}
+              placeholder="Write the article content…"
+              value={form.content}
+            />
+          </Suspense>
           <fieldset className="post-image-field full-field">
             <legend>Featured image <span>Optional</span></legend>
             {form.featured_image && (
