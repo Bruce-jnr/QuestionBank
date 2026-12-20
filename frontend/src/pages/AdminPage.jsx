@@ -70,7 +70,6 @@ export default function AdminPage() {
                 }
               />
             </label>
-<<<<<<< HEAD
             <PasswordField
               autoComplete="current-password"
               disabled={submitting}
@@ -79,23 +78,6 @@ export default function AdminPage() {
               required
               value={credentials.password}
             />
-=======
-            <label>
-              Password
-              <input
-                autoComplete="current-password"
-                disabled={submitting}
-                required
-                type="password"
-                value={credentials.password}
-                onChange={(event) =>
-                  setCredentials({
-                    ...credentials,
-                    password: event.target.value,
-                  })
-                }
-              />
-            </label>
             <label>
               Authenticator code
               <input
@@ -109,7 +91,6 @@ export default function AdminPage() {
                 onChange={(event) => setCredentials({ ...credentials, code: event.target.value })}
               />
             </label>
->>>>>>> audit
             <button aria-busy={submitting} disabled={submitting} type="submit">
               <ButtonLoader loading={submitting} loadingText="Signing in...">
                 Sign in

@@ -3,8 +3,9 @@ import LogoMark from '../components/LogoMark';
 import ButtonLoader from '../components/ButtonLoader';
 import DragDropAnswer from '../components/DragDropAnswer';
 import MatrixAnswer from '../components/MatrixAnswer';
+import NumericAnswer from '../components/NumericAnswer';
 import { useConfirmation } from '../components/confirmation';
-import { displayTopic } from '../data/studyQuestions';
+import { answerText, displayTopic, numericQuestionType } from '../data/studyQuestions';
 import { studentSignInUrl } from '../utils/portals';
 import {
   finalizeExamSession,
@@ -76,8 +77,8 @@ export default function StudySessionPage() {
   function goToQuestion(index, trigger) {
     if (index === currentIndex || saving) return;
     const savedAnswer = currentQuestion.answer?.selected || [];
-    const hasUnsavedSelection = selected.length > 0
-      && (selected.length !== savedAnswer.length || selected.some((value, position) => value !== savedAnswer[position]));
+    const hasUnsavedSelection = selected.length !== savedAnswer.length
+      || selected.some((value, position) => value !== savedAnswer[position]);
     if (hasUnsavedSelection) {
       requestConfirmation(trigger, {
         title: 'Leave this question?',
@@ -111,7 +112,7 @@ export default function StudySessionPage() {
 
   function submitCurrentAnswer(event) {
     if (!selected.length) {
-      setError('Select an answer before continuing.');
+      setError('Enter or select an answer before continuing.');
       return;
     }
     if (session.mode === 'TEST' && currentIndex === session.questions.length - 1) {
@@ -247,25 +248,11 @@ export default function StudySessionPage() {
               <div>
                 <p>
                   <strong>Your answer:</strong>{' '}
-                  {question.answer?.selected
-                    ?.map(
-                      (id) =>
-                        question.options.find((option) => option.id === id)
-                          ?.text,
-                    )
-                    .filter(Boolean)
-                    .join(', ') || 'No answer'}
+                  {answerText(question, question.answer?.selected) || 'No answer'}
                 </p>
                 <p>
                   <strong>Correct answer:</strong>{' '}
-                  {question.correctAnswers
-                    ?.map(
-                      (id) =>
-                        question.options.find((option) => option.id === id)
-                          ?.text,
-                    )
-                    .filter(Boolean)
-                    .join(', ')}
+                  {answerText(question, question.correctAnswers)}
                 </p>
                 <p>{question.rationale}</p>
               </div>
@@ -277,6 +264,7 @@ export default function StudySessionPage() {
   }
 
   const isLast = currentIndex === session.questions.length - 1;
+  const numeric = currentQuestion.questionType === numericQuestionType;
   const multiple = ['MULTIPLE_RESPONSE', 'EXTENDED_MULTIPLE_RESPONSE', 'HOT_SPOT'].includes(currentQuestion.questionType);
   const groupedOptions = currentQuestion.options.reduce((groups, option) => {
     const group = option.group || 'Response';
@@ -332,7 +320,7 @@ export default function StudySessionPage() {
       <section className="session-question-card">
         <button className={`flag-question ${flagged.has(currentQuestion.id) ? 'active' : ''}`} onClick={() => setFlagged((current) => { const next = new Set(current); if (next.has(currentQuestion.id)) next.delete(currentQuestion.id); else next.add(currentQuestion.id); return next; })} type="button">{flagged.has(currentQuestion.id) ? 'Flagged for review' : 'Flag for review'}</button>
         <span className="category-label">
-          {multiple
+          {numeric ? 'Numeric fill-in-the-blank' : multiple
             ? 'Select all that apply'
             : currentQuestion.questionType === 'DRAG_DROP'
               ? 'Select items in the correct order'
@@ -353,6 +341,14 @@ export default function StudySessionPage() {
         {currentQuestion.content?.exhibits?.length > 0 && <div className="ngn-exhibits">{currentQuestion.content.exhibits.map((exhibit) => <details key={exhibit.title}><summary>{exhibit.title}</summary><p>{exhibit.content}</p></details>)}</div>}
         {currentQuestion.questionType === 'CLOZE_DROP_DOWN' ? <div className="ngn-grouped-options">{Object.entries(groupedOptions).map(([group, options]) => <label key={group}><span>{group}</span><select disabled={Boolean(feedback) && session.mode === 'PRACTICE'} onChange={(event) => setSelected((values) => [...values.filter((id) => !options.some((option) => option.id === id)), event.target.value].filter(Boolean))} value={selected.find((id) => options.some((option) => option.id === id)) || ''}><option value="">Select...</option>{options.map((option) => <option key={option.id} value={option.id}>{option.text}</option>)}</select></label>)}</div> : null}
         {currentQuestion.questionType === 'MATRIX_GRID' && <MatrixAnswer disabled={Boolean(feedback) && session.mode === 'PRACTICE'} onChange={setSelected} question={currentQuestion} selected={selected} />}
+        {numeric && (
+          <NumericAnswer
+            disabled={saving || (Boolean(feedback) && session.mode === 'PRACTICE')}
+            onChange={setSelected}
+            question={currentQuestion}
+            selected={selected}
+          />
+        )}
         {currentQuestion.questionType === 'DRAG_DROP' ? (
           <DragDropAnswer
             disabled={Boolean(feedback) && session.mode === 'PRACTICE'}
@@ -360,8 +356,8 @@ export default function StudySessionPage() {
             options={currentQuestion.options}
             selected={selected}
           />
-        ) : <div className="session-answer-options">
-          {!['CLOZE_DROP_DOWN', 'MATRIX_GRID'].includes(currentQuestion.questionType) && currentQuestion.options.map((option) => (
+        ) : !numeric && !['CLOZE_DROP_DOWN', 'MATRIX_GRID'].includes(currentQuestion.questionType) && <div className="session-answer-options">
+          {currentQuestion.options.map((option) => (
             <button
               aria-pressed={selected.includes(option.id)}
               className={selected.includes(option.id) ? 'selected' : ''}
@@ -383,6 +379,7 @@ export default function StudySessionPage() {
             <strong>
               {feedback.isCorrect ? 'Correct' : 'Review this answer'}
             </strong>
+            {numeric && <p>Correct answer: {answerText(currentQuestion, feedback.correctAnswers)}</p>}
             <p>{feedback.rationale}</p>
           </div>
         )}

@@ -2,6 +2,7 @@ const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
+const { numericQuestionType, validNumericSubmission } = require('../utils/numericAnswer');
 const {
   clientNeeds,
   questionTypes,
@@ -201,11 +202,15 @@ async function submitAnswer(req, res) {
         .status(400)
         .json({ error: 'Question does not belong to this session' });
 
+    const question = sessionQuestion.question;
+    if (question.question_type === numericQuestionType && !validNumericSubmission(result.data.selected)) {
+      return res.status(400).json({ error: 'Enter one number using a decimal point when needed.' });
+    }
     const score = calculateScore(
-      sessionQuestion.question.scoring_method,
+      question.scoring_method,
       result.data.selected,
-      sessionQuestion.question.correct_answers,
-      sessionQuestion.question.question_type,
+      question.correct_answers,
+      question.question_type,
     );
     const answer = await prisma.userAnswer.upsert({
       where: {

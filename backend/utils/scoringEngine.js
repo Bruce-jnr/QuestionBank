@@ -1,9 +1,18 @@
+const { numericQuestionType, parseNumericAnswer } = require('./numericAnswer');
+
 function uniqueValues(values) {
   if (!Array.isArray(values)) return [];
   return [...new Set(values.map(String))];
 }
 
 function calculateScore(scoringMethod, selectedValues, correctValues, questionType) {
+  if (questionType === numericQuestionType) {
+    const submitted = selectedValues?.length === 1 && parseNumericAnswer(selectedValues[0]);
+    const expected = correctValues?.length === 1 && parseNumericAnswer(correctValues[0]);
+    const isCorrect = Boolean(submitted && expected && submitted.value === expected.value);
+    return { isCorrect, pointsEarned: Number(isCorrect), pointsPossible: 1 };
+  }
+
   const selected = uniqueValues(selectedValues);
   const correct = uniqueValues(correctValues);
   const correctSet = new Set(correct);

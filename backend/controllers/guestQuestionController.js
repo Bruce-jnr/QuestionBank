@@ -2,6 +2,7 @@ const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
+const { numericQuestionType, validNumericSubmission } = require('../utils/numericAnswer');
 const {
   clientNeeds,
   questionTypes,
@@ -119,6 +120,9 @@ async function submitAnswer(req, res) {
     });
     if (!question)
       return res.status(404).json({ error: 'Free question not found' });
+    if (question.question_type === numericQuestionType && !validNumericSubmission(result.data.selected)) {
+      return res.status(400).json({ error: 'Enter one number using a decimal point when needed.' });
+    }
     const score = calculateScore(
       question.scoring_method,
       result.data.selected,

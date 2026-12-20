@@ -10,12 +10,13 @@ const prisma = {
   student: { findUnique: mock.fn() },
   loginSession: { findUnique: mock.fn(), create: mock.fn(), deleteMany: mock.fn(async () => ({ count: 0 })) },
   category: { findMany: mock.fn(), findFirst: mock.fn(), count: mock.fn() },
-  question: { findMany: mock.fn(), findFirst: mock.fn(), groupBy: mock.fn() },
+  question: { findMany: mock.fn(), findFirst: mock.fn(), findUniqueOrThrow: mock.fn(), create: mock.fn(), update: mock.fn(), groupBy: mock.fn() },
   comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
   passwordResetOtp: { updateMany: mock.fn(), create: mock.fn(), findFirst: mock.fn() },
   $transaction: mock.fn(),
-  userAnswer: { findMany: mock.fn(async () => []) },
-  examSession: { count: mock.fn(async () => 0), create: mock.fn() },
+  userAnswer: { findMany: mock.fn(async () => []), upsert: mock.fn() },
+  examSession: { count: mock.fn(async () => 0), create: mock.fn(), findFirst: mock.fn(), update: mock.fn() },
+  examSessionQuestion: { findUnique: mock.fn() },
 };
 const databaseModule = require.resolve('./src/config/database');
 require.cache[databaseModule] = { id: databaseModule, loaded: true, exports: prisma };
@@ -30,8 +31,11 @@ const { checkChallenge, consumeChallenge, StaleChallenge } = require('./services
 const { updateAdminProfile, confirmAdminEmail } = require('./controllers/adminProfileController');
 const { getCategories } = require('./controllers/categoryController');
 const { publicStudyGuide } = require('./controllers/studyContentController');
-const { getAvailability, getPerformance, startSession } = require('./controllers/examController');
-const { importQuestions } = require('./controllers/questionController');
+const { finalizeSession, getAvailability, getPerformance, getSession, startSession, submitAnswer } = require('./controllers/examController');
+const { createQuestion, importQuestions, updateQuestion } = require('./controllers/questionController');
+const { startPreview, submitAnswer: submitPreviewAnswer } = require('./controllers/guestQuestionController');
+const { calculateScore } = require('./utils/scoringEngine');
+const { numericQuestionType } = require('./utils/numericAnswer');
 const Comment = require('./models/Comment');
 const { mountExpressRoutes } = require('./routes/express');
 const { login } = require('./controllers/authController');
@@ -468,4 +472,126 @@ test('admin password sign-in requires a fresh authenticator code', async (contex
   await login(request(code), repeated);
   assert.equal(repeated.statusCode, 401);
   assert.equal(prisma.loginSession.create.mock.callCount(), 1);
+});
+
+test('numeric answers are graded exactly at the required precision', () => {
+  const grade = (selected, correct = '2.50') => calculateScore('ZERO_ONE', selected, [correct], numericQuestionType);
+  assert.deepEqual(grade(['002.50']), { isCorrect: true, pointsEarned: 1, pointsPossible: 1 });
+  for (const selected of [[], ['2.5'], ['2.500'], ['2.49'], ['2.50 mL'], ['2.50e0'], ['2.50', '2.50']]) {
+    assert.deepEqual(grade(selected), { isCorrect: false, pointsEarned: 0, pointsPossible: 1 });
+  }
+  assert.equal(grade(['08'], '8').isCorrect, true);
+  assert.equal(grade(['-0.0'], '0.0').isCorrect, true);
+});
+
+const numericFixture = {
+  id: 'c0df0121-d159-4a16-b06c-298d5fac56a9',
+  stem: 'A practice syringe holds 5 mL and is half full.',
+  prompt: 'How much liquid is in the syringe?',
+  options: [],
+  content: { numeric: { unit: 'mL', decimalPlaces: 2 } },
+  correct_answers: ['2.50'],
+  rationale: 'Divide 5 by 2 and record the result to two decimal places.',
+  client_need: 'PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES',
+  question_type: numericQuestionType,
+  scoring_method: 'ZERO_ONE',
+};
+
+test('creating, importing, and editing numeric questions validate the entire answer format', async () => {
+  prisma.$transaction.mock.mockImplementation(async (operation) => Array.isArray(operation)
+    ? Promise.all(operation) : operation(prisma));
+  prisma.question.findMany.mock.mockImplementation(async () => []);
+  prisma.question.create.mock.mockImplementation(async ({ data }) => ({ id: numericFixture.id, ...data }));
+  prisma.question.findUniqueOrThrow.mock.mockImplementation(async () => ({ ...numericFixture }));
+  prisma.question.update.mock.mockImplementation(async ({ data }) => ({ ...numericFixture, ...data }));
+  const user = { userId: 1, username: 'admin' };
+  const body = {
+    stem: numericFixture.stem,
+    prompt: numericFixture.prompt,
+    options: [],
+    content: numericFixture.content,
+    correctAnswers: ['2.50'],
+    rationale: numericFixture.rationale,
+    clientNeed: numericFixture.client_need,
+    questionType: numericQuestionType,
+    scoringMethod: 'ZERO_ONE',
+  };
+  const creation = response();
+  await createQuestion({ user, body }, creation);
+  assert.equal(creation.statusCode, 201);
+  assert.deepEqual(creation.body.question.correct_answers, ['2.50']);
+  const imported = response();
+  await importQuestions({ user, body: { questions: [body] } }, imported);
+  assert.equal(imported.statusCode, 201);
+  assert.equal(imported.body.imported, 1);
+  const invalid = response();
+  await importQuestions({ user, body: { questions: [body, { ...body, correctAnswers: ['2.5'] }] } }, invalid);
+  assert.equal(invalid.statusCode, 400);
+  assert.match(invalid.body.error, /^Question 2: .*decimal places/);
+  const edit = response();
+  await updateQuestion({ user, params: { id: numericFixture.id }, body: { scoringMethod: 'PLUS_MINUS' } }, edit);
+  assert.equal(edit.statusCode, 400);
+  assert.match(edit.body.error, /zero\/one/);
+  const validEdit = response();
+  await updateQuestion({
+    user, params: { id: numericFixture.id },
+    body: { content: { numeric: { decimalPlaces: 1 } }, correctAnswers: ['2.5'] },
+  }, validEdit);
+  assert.equal(validEdit.statusCode, 200);
+  assert.deepEqual(validEdit.body.question.correct_answers, ['2.5']);
+  assert.equal(prisma.$transaction.mock.calls.at(-1).arguments[1].isolationLevel, 'Serializable');
+});
+
+test('numeric practice, test, and guest routes share scoring and reveal answers at the right time', async () => {
+  const question = numericFixture;
+  const sessionQuestion = { question_id: question.id, position: 1, question };
+  const session = { id: 'test-session', mode: 'TEST', answers: [], session_questions: [sessionQuestion] };
+  prisma.question.findMany.mock.mockImplementation(async ({ where }) => {
+    assert.equal(where.question_type, numericQuestionType);
+    return [question];
+  });
+  prisma.question.findFirst.mock.mockImplementation(async () => question);
+  prisma.examSession.findFirst.mock.mockImplementation(async () => session);
+  prisma.examSessionQuestion.findUnique.mock.mockImplementation(async () => sessionQuestion);
+  prisma.userAnswer.upsert.mock.mockImplementation(async ({ create }) => {
+    session.answers = [create];
+    return create;
+  });
+  prisma.examSession.update.mock.mockImplementation(async ({ data }) => Object.assign(session, data));
+  const body = { questionId: question.id, selected: ['2.50'] };
+  const req = { user: { userId: 'student' }, params: { id: session.id }, body };
+
+  const preview = response();
+  await startPreview({ body: { questionType: numericQuestionType, questionCount: 1 } }, preview);
+  assert.equal(preview.statusCode, 200);
+  assert.deepEqual(preview.body.questions[0].content.numeric, { unit: 'mL', decimalPlaces: 2 });
+  assert.equal(preview.body.questions[0].correctAnswers, undefined);
+  assert.equal(preview.body.questions[0].rationale, undefined);
+  const guest = response();
+  await submitPreviewAnswer({ body: { ...body, selected: ['2.5'] } }, guest);
+  assert.equal(guest.body.isCorrect, false);
+  assert.deepEqual(guest.body.correctAnswers, ['2.50']);
+  const invalidGuest = response();
+  await submitPreviewAnswer({ body: { ...body, selected: ['2.50 mL'] } }, invalidGuest);
+  assert.equal(invalidGuest.statusCode, 400);
+
+  const testSubmission = response();
+  await submitAnswer(req, testSubmission);
+  assert.deepEqual(testSubmission.body.answer, { selected: ['2.50'], saved: true });
+  const resumed = response();
+  await getSession(req, resumed);
+  assert.equal(resumed.body.session.questions[0].correctAnswers, undefined);
+  assert.deepEqual(resumed.body.session.questions[0].answer.selected, ['2.50']);
+  const completed = response();
+  await finalizeSession(req, completed);
+  assert.equal(completed.body.session.score, 1);
+  assert.equal(completed.body.session.maxScore, 1);
+  assert.deepEqual(completed.body.session.questions[0].correctAnswers, ['2.50']);
+
+  session.mode = 'PRACTICE';
+  session.is_completed = false;
+  const practice = response();
+  await submitAnswer(req, practice);
+  assert.equal(practice.body.answer.isCorrect, true);
+  assert.equal(practice.body.answer.rationale, question.rationale);
 });

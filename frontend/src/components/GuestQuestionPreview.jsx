@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import DragDropAnswer from './DragDropAnswer';
-import { clientNeeds as clientNeedOptions, questionTypes as questionTypeOptions } from '../data/studyQuestions';
+import { answerText, clientNeeds as clientNeedOptions, numericQuestionType, questionTypes as questionTypeOptions } from '../data/studyQuestions';
 import MatrixAnswer from './MatrixAnswer';
+import NumericAnswer from './NumericAnswer';
 import { studentSignInUrl } from '../utils/portals';
 import {
   getGuestQuestionAvailability,
@@ -50,6 +51,7 @@ export default function GuestQuestionPreview() {
   const invalidQuestionCount = availableCount > 0 && !validQuestionCount;
   const countLimit = availableCount.toLocaleString();
   const currentQuestion = questions[index];
+  const numeric = currentQuestion?.questionType === numericQuestionType;
   const groupedOptions = currentQuestion?.options?.reduce((groups, option) => {
     const group = option.group || 'Response';
     return { ...groups, [group]: [...(groups[group] || []), option] };
@@ -256,9 +258,10 @@ export default function GuestQuestionPreview() {
             <MatrixAnswer disabled={Boolean(feedback)} onChange={setSelected} question={currentQuestion} selected={selected} />
           )}
 
+          {numeric && <NumericAnswer disabled={submitting || Boolean(feedback)} onChange={setSelected} question={currentQuestion} selected={selected} />}
           {currentQuestion.questionType === 'DRAG_DROP' ? (
             <DragDropAnswer disabled={Boolean(feedback)} onChange={setSelected} options={currentQuestion.options} selected={selected} />
-          ) : ![...groupedTypes, 'MATRIX_GRID'].includes(currentQuestion.questionType) && (
+          ) : !numeric && ![...groupedTypes, 'MATRIX_GRID'].includes(currentQuestion.questionType) && (
             <div className="guest-answer-options">
               {currentQuestion.options.map((option) => (
                 <button aria-pressed={selected.includes(option.id)} className={selected.includes(option.id) ? 'selected' : ''} disabled={Boolean(feedback)} key={option.id} onClick={() => choose(option.id)} type="button">
@@ -271,6 +274,7 @@ export default function GuestQuestionPreview() {
           {feedback && (
             <div className={`answer-feedback ${feedback.isCorrect ? 'correct' : 'review'}`} role="status">
               <strong>{feedback.isCorrect ? 'Correct' : 'Review this answer'}</strong>
+              {numeric && <p>Correct answer: {answerText(currentQuestion, feedback.correctAnswers)}</p>}
               <p>{feedback.rationale}</p>
             </div>
           )}

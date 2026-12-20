@@ -12,8 +12,11 @@ export const clientNeeds = [
   ['PHYSIOLOGICAL_ADAPTATION', 'Physiological Adaptation'],
 ];
 
+export const numericQuestionType = 'NUMERIC_FILL_IN';
+
 export const questionTypes = [
   ['MULTIPLE_CHOICE', 'Multiple choice'],
+  [numericQuestionType, 'Numeric fill-in-the-blank'],
   ['MULTIPLE_RESPONSE', 'Multiple response'],
   ['EXTENDED_MULTIPLE_RESPONSE', 'NGN extended multiple response'],
   ['DRAG_DROP', 'NGN drag and drop'],
@@ -24,6 +27,15 @@ export const questionTypes = [
   ['RATIONALE_PAIRED', 'Rationale paired'],
   ['BOW_TIE', 'Bow tie'],
 ];
+
+export function answerText(question, answers = []) {
+  if (question.questionType === numericQuestionType) {
+    if (!answers.length) return '';
+    return [answers[0], question.content?.numeric?.unit].filter(Boolean).join(' ');
+  }
+  return answers.map((id) => question.options.find((option) => option.id === id)?.text)
+    .filter(Boolean).join(', ');
+}
 
 export function displayTopic(value) {
   if (!value) return 'Mixed Topics';

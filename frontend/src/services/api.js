@@ -205,6 +205,13 @@ export function createPost(payload) {
   })
 }
 
+export function updatePost(postId, payload) {
+  return request(`/api/posts/${postId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  })
+}
+
 export function deletePost(postId) {
   return request(`/api/posts/${postId}`, { method: 'DELETE' })
 }

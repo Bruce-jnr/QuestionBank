@@ -43,6 +43,7 @@ enum QuestionType {
   CASE_STUDY
   RATIONALE_PAIRED
   BOW_TIE
+  NUMERIC_FILL_IN
 }
 
 enum ScoringMethod {

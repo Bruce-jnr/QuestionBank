@@ -8,10 +8,11 @@ const {
 const { questionWithMedia } = require('../utils/questionMedia');
 const { clientNeeds, questionTypes } = require('../utils/studyQuestions');
 const { clinicalTopicWhere, topicIdSchema } = require('../utils/studyTopics');
+const { numericQuestionType, parseNumericAnswer } = require('../utils/numericAnswer');
 
 const invalidTopic = { error: 'Select an existing Clinical Topic' };
 
-const questionSchema = z.object({
+const questionFields = z.object({
   externalId: z.string().trim().max(100).nullable().optional(),
   stem: z.string().trim().min(1),
   prompt: z.string().trim().min(1),
@@ -24,21 +25,52 @@ const questionSchema = z.object({
           group: z.string().optional(),
         })
         .passthrough(),
-    )
-    .min(2),
-  content: z.record(z.string(), z.unknown()).optional().default({}),
+    ),
+  content: z.record(z.string(), z.unknown()),
   correctAnswers: z.array(z.string().min(1)).min(1),
   rationale: z.string().trim().min(1),
   clientNeed: z.enum(clientNeeds),
   topicId: topicIdSchema.nullable().optional(),
   questionType: z.enum(questionTypes),
   scoringMethod: z.enum(['ZERO_ONE', 'PLUS_MINUS', 'RATIONALE']),
-  difficulty: z.number().min(0).max(1).default(0.5),
-  status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']).default('DRAFT'),
-  accessTier: z.enum(['FREE', 'PREMIUM']).default('FREE'),
+  difficulty: z.number().min(0).max(1),
+  status: z.enum(['DRAFT', 'PUBLISHED', 'ARCHIVED']),
+  accessTier: z.enum(['FREE', 'PREMIUM']),
 });
 
-const updateQuestionSchema = questionSchema
+const numericSettings = z.strictObject({
+  unit: z.string().trim().max(30).optional(),
+  decimalPlaces: z.number().int().min(0).max(2),
+});
+
+class InvalidAnswerFormat extends Error {}
+
+function answerFormatError({ questionType, options, content, correctAnswers, scoringMethod }) {
+  if (questionType !== numericQuestionType) {
+    return options.length < 2 ? 'Add at least two answer options' : null;
+  }
+  if (options.length) return 'Numeric questions must have no answer options';
+  if (scoringMethod !== 'ZERO_ONE') return 'Numeric questions use zero/one scoring';
+  const settings = numericSettings.safeParse(content?.numeric);
+  if (!settings.success) return 'Set a numeric answer unit (or leave it blank) and choose 0, 1, or 2 decimal places';
+  const correct = correctAnswers.length === 1 && parseNumericAnswer(correctAnswers[0]);
+  if (!correct || correct.decimalPlaces !== settings.data.decimalPlaces) {
+    return 'Enter one numeric correct answer with the required number of decimal places';
+  }
+  return null;
+}
+
+const questionSchema = questionFields.extend({
+  content: questionFields.shape.content.default({}),
+  difficulty: questionFields.shape.difficulty.default(0.5),
+  status: questionFields.shape.status.default('DRAFT'),
+  accessTier: questionFields.shape.accessTier.default('FREE'),
+}).superRefine((question, ctx) => {
+  const message = answerFormatError(question);
+  if (message) ctx.addIssue({ code: 'custom', message });
+});
+
+const updateQuestionSchema = questionFields
   .partial()
   .refine(
     (data) => Object.keys(data).length > 0,
@@ -46,9 +78,11 @@ const updateQuestionSchema = questionSchema
   );
 
 function validationError(res, result) {
+  const issue = result.error.issues[0];
+  const row = typeof issue?.path[0] === 'number' ? `Question ${issue.path[0] + 1}: ` : '';
   return res
     .status(400)
-    .json({ error: result.error.issues[0]?.message || 'Invalid question' });
+    .json({ error: row + (issue?.message || 'Invalid question') });
 }
 
 function questionData(data, createdBy) {
@@ -111,17 +145,22 @@ async function listQuestions(req, res) {
   const accessTier = ['FREE', 'PREMIUM'].includes(req.query.accessTier)
     ? req.query.accessTier
     : '';
-  const topicId =
-    req.query.topicId === undefined
-      ? null
-      : topicIdSchema.safeParse(Number(req.query.topicId));
-  if (topicId && !topicId.success) return res.status(400).json(invalidTopic);
+  const topicFilter = req.query.topicId;
+  const unassigned = topicFilter === 'unassigned';
+  let topicId;
+  if (topicFilter !== undefined && !unassigned) {
+    const parsed = topicIdSchema.safeParse(
+      typeof topicFilter === 'string' && /^[0-9]+$/.test(topicFilter) ? Number(topicFilter) : NaN,
+    );
+    if (!parsed.success) return res.status(400).json(invalidTopic);
+    topicId = parsed.data;
+  }
   const where = {
     ...(status ? { status } : {}),
     ...(clientNeed ? { client_need: clientNeed } : {}),
     ...(questionType ? { question_type: questionType } : {}),
     ...(accessTier ? { access_tier: accessTier } : {}),
-    ...(topicId ? { topic_id: topicId.data } : {}),
+    ...(unassigned ? { topic_id: null } : topicId === undefined ? {} : { topic_id: topicId, topic: clinicalTopicWhere }),
     ...(search
       ? {
           OR: [
@@ -200,15 +239,38 @@ async function updateQuestion(req, res) {
       { action, resource: 'question' },
       async (tx) => {
         if (!(await validClinicalTopic(tx, result.data.topicId))) return null;
-        return tx.question.update({
+        const data = questionData(result.data);
+        const changesAnswer = ['question_type', 'options', 'content', 'correct_answers', 'scoring_method']
+          .some((field) => Object.hasOwn(data, field));
+        if (!changesAnswer) return tx.question.update({ where: { id: req.params.id }, data });
+
+        const existing = await tx.question.findUniqueOrThrow({
           where: { id: req.params.id },
-          data: questionData(result.data),
+          select: {
+            question_type: true, options: true, content: true, correct_answers: true,
+            scoring_method: true,
+          },
         });
+        const merged = { ...existing, ...data };
+        const error = answerFormatError({
+          questionType: merged.question_type,
+          options: merged.options,
+          content: merged.content,
+          correctAnswers: merged.correct_answers,
+          scoringMethod: merged.scoring_method,
+        });
+        if (error) throw new InvalidAnswerFormat(error);
+        return tx.question.update({ where: { id: req.params.id }, data });
       },
+      { isolationLevel: 'Serializable' },
     );
     if (!question) return res.status(400).json(invalidTopic);
     return res.json({ question: questionWithMedia(question) });
   } catch (error) {
+    if (error instanceof InvalidAnswerFormat)
+      return res.status(400).json({ error: error.message });
+    if (error.code === 'P2034')
+      return res.status(409).json({ error: 'This question changed. Reload it and try again.' });
     if (error.code === 'P2025')
       return res.status(404).json({ error: 'Question not found' });
     if (error.code === 'P2003' && result.data.topicId)
@@ -255,7 +317,7 @@ async function importQuestions(req, res) {
     .array(questionSchema)
     .min(1)
     .max(500)
-    .safeParse(req.body.questions);
+    .safeParse(req.body?.questions);
   if (!result.success) return validationError(res, result);
 
   try {

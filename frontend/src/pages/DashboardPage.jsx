@@ -21,6 +21,7 @@ import {
   logoutAdmin,
   resetStudentPassword,
   reviewStudentSignup,
+  updatePost,
   updateStudent,
   uploadImage,
   verifySession,
@@ -219,7 +220,7 @@ export default function DashboardPage() {
           ) : activePanel === 'study-topics' ? (
             <StudyCurriculumPanel />
           ) : activePanel === 'questions' ? (
-            <QuestionBankPanel />
+            <QuestionBankPanel onManageTopics={() => selectPanel('study-topics')} />
           ) : activePanel === 'flashcards' ? (
             <FlashcardAdminPanel />
           ) : activePanel === 'account' ? (
@@ -300,52 +301,11 @@ function AnalyticsPanel({ analytics, error, loading, posts, selectPanel, student
 
 function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
   const requestConfirmation = useConfirmation();
-  const [showEditor, setShowEditor] = useState(false);
-  const [categories, setCategories] = useState([]);
-  const [editorError, setEditorError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [postForm, setPostForm] = useState({
-    title: '',
-    excerpt: '',
-    content: '',
-    category: '',
-    featured_image: '',
-    status: 'draft',
-    featured: false,
-  });
+  const [editor, setEditor] = useState(null);
 
-  async function openEditor() {
-    setEditorError('');
-    try {
-      const data = await getAdminCategories('BLOG');
-      setCategories(data.categories || []);
-    } catch (requestError) {
-      setEditorError(requestError.message);
-    }
-    setShowEditor(true);
-  }
-
-  async function submitPost(event) {
-    event.preventDefault();
-    setSaving(true);
-    setEditorError('');
-    try {
-      await createPost({
-        ...postForm,
-        category: postForm.category || null,
-        featured_image: postForm.featured_image || null,
-      });
-      setPostForm({
-        title: '', excerpt: '', content: '', category: '',
-        featured_image: '', status: 'draft', featured: false,
-      });
-      setShowEditor(false);
-      await loadPosts();
-    } catch (requestError) {
-      setEditorError(requestError.message);
-    } finally {
-      setSaving(false);
-    }
+  function closeEditor() {
+    setEditor(null);
+    editor.trigger.focus();
   }
 
   function confirmPostDeletion(post, trigger) {
@@ -366,7 +326,9 @@ function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
     <>
       <div className="dashboard-heading">
         <h1>Manage Posts</h1>
-        <button onClick={openEditor} type="button">Add New Post</button>
+        <button aria-haspopup="dialog" onClick={(event) => setEditor({ post: null, trigger: event.currentTarget })} type="button">
+          Add New Post
+        </button>
       </div>
       {error && <p className="error-text">{error}</p>}
       <section className="dashboard-panel">
@@ -402,7 +364,14 @@ function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
                   </td>
                   <td>
                     <div className="dashboard-actions">
-                      <button aria-label={`Edit ${post.title}`} className="icon-button" title="Edit post" type="button">
+                      <button
+                        aria-haspopup="dialog"
+                        aria-label={`Edit ${post.title}`}
+                        className="icon-button"
+                        onClick={(event) => setEditor({ post, trigger: event.currentTarget })}
+                        title="Edit post"
+                        type="button"
+                      >
                         <ActionIcon name="edit" />
                       </button>
                       <button
@@ -433,43 +402,110 @@ function PostsPanel({ error, filteredPosts, loadPosts, search, setSearch }) {
           <button type="button">Next</button>
         </div>
       </section>
-      {showEditor && (
+      {editor && (
         <PostEditor
-          categories={categories}
-          error={editorError}
-          form={postForm}
-          onClose={() => setShowEditor(false)}
-          onSubmit={submitPost}
-          saving={saving}
-          setForm={setPostForm}
+          onClose={closeEditor}
+          onSaved={() => {
+            closeEditor();
+            loadPosts();
+          }}
+          post={editor.post}
         />
       )}
     </>
   );
 }
 
-function PostEditor({ categories, error, form, onClose, onSubmit, saving, setForm }) {
-  const setField = (field, value) => setForm({ ...form, [field]: value });
+function PostEditor({ onClose, onSaved, post }) {
+  const [form, setForm] = useState(() => ({
+    title: post?.title ?? '',
+    excerpt: post?.excerpt ?? '',
+    content: post?.content ?? '',
+    category: post?.category ?? '',
+    featured_image: post?.featured_image ?? '',
+    status: post?.status ?? 'draft',
+    featured: post?.featured ?? false,
+  }));
+  const [categories, setCategories] = useState([]);
+  const [categoryError, setCategoryError] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
-  async function selectImage(event) {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setUploading(true);
-    try { const uploaded = await uploadImage(file); setField('featured_image', uploaded.path); }
-    catch (uploadError) { window.alert(uploadError.message); }
-    finally { setUploading(false); event.target.value = ''; }
+  const busy = uploading || saving;
+  const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
+  const hasUnlistedCategory = form.category && !categories.some((category) => category.name === form.category);
+
+  useEffect(() => {
+    let active = true;
+    getAdminCategories('BLOG')
+      .then(({ categories: items }) => { if (active) setCategories(items || []); })
+      .catch((failure) => { if (active) setCategoryError(failure.message); });
+    return () => { active = false; };
+  }, []);
+
+  async function submitPost(event) {
+    event.preventDefault();
+    if (busy) return;
+    setSaving(true);
+    setError('');
+    const payload = {
+      ...form,
+      category: form.category || null,
+      featured_image: form.featured_image || null,
+    };
+    try {
+      if (post) {
+        await updatePost(post.id, {
+          ...payload,
+          slug: post.slug,
+          status: form.status === post.status ? undefined : form.status,
+        });
+      } else {
+        await createPost(payload);
+      }
+      onSaved();
+    } catch (failure) {
+      setError(failure.message);
+      setSaving(false);
+    }
   }
+
+  async function selectImage(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setError('');
+    setUploading(true);
+    try {
+      const uploaded = await uploadImage(file);
+      setField('featured_image', uploaded.path);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setUploading(false);
+      input.value = '';
+    }
+  }
+
   return (
     <div className="admin-modal-backdrop">
-      <form className="admin-modal post-editor" onSubmit={onSubmit}>
+      <form aria-labelledby="post-editor-title" aria-modal="true" className="admin-modal post-editor" onSubmit={submitPost} role="dialog">
         <div className="modal-heading">
-          <div><span className="category-label">Blog post</span><h2>Add New Post</h2></div>
-          <button aria-label="Close post editor" className="modal-close-button" disabled={saving} onClick={onClose} title="Close" type="button"><ActionIcon name="close" /></button>
+          <div><span className="category-label">Blog post</span><h2 id="post-editor-title">{post ? 'Edit Post' : 'Add New Post'}</h2></div>
+          <button aria-label="Close post editor" className="modal-close-button" disabled={busy} onClick={onClose} title="Close" type="button"><ActionIcon name="close" /></button>
         </div>
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
+        {categoryError && <p className="error-text" role="status">Unable to load categories. {categoryError}</p>}
         <div className="post-form-grid">
           <label className="full-field">Title<input autoFocus required value={form.title} onChange={(event) => setField('title', event.target.value)} placeholder="Post title" /></label>
-          <label>Category<select value={form.category} onChange={(event) => setField('category', event.target.value)}><option value="">No category</option>{categories.map((category) => <option key={category.id || category.name} value={category.name}>{category.name}</option>)}</select></label>
+          <label>
+            Category
+            <select value={form.category} onChange={(event) => setField('category', event.target.value)}>
+              <option value="">No category</option>
+              {hasUnlistedCategory && <option value={form.category}>{form.category}</option>}
+              {categories.map((category) => <option key={category.id} value={category.name}>{category.name}</option>)}
+            </select>
+          </label>
           <label>Status<select value={form.status} onChange={(event) => setField('status', event.target.value)}><option value="draft">Draft</option><option value="published">Published</option></select></label>
           <label className="full-field">Excerpt<textarea value={form.excerpt} onChange={(event) => setField('excerpt', event.target.value)} placeholder="A short summary shown on the blog page" /></label>
           <label className="full-field">Content<textarea className="post-content-input" required value={form.content} onChange={(event) => setField('content', event.target.value)} placeholder="Write the article content..." /></label>
@@ -489,7 +525,14 @@ function PostEditor({ categories, error, form, onClose, onSubmit, saving, setFor
           </fieldset>
           <label className="post-featured-toggle"><input checked={form.featured} onChange={(event) => setField('featured', event.target.checked)} type="checkbox" /> Feature this post</label>
         </div>
-        <div className="question-editor-actions"><button className="secondary-button" disabled={saving} onClick={onClose} type="button">Cancel</button><button className="modal-primary-button" aria-busy={saving} disabled={saving} type="submit"><ButtonLoader loading={saving} loadingText="Saving...">{form.status === 'published' ? 'Publish Post' : 'Save Draft'}</ButtonLoader></button></div>
+        <div className="question-editor-actions">
+          <button className="secondary-button" disabled={busy} onClick={onClose} type="button">Cancel</button>
+          <button className="modal-primary-button" aria-busy={saving} disabled={busy} type="submit">
+            <ButtonLoader loading={saving} loadingText="Saving...">
+              {post ? 'Save Changes' : form.status === 'published' ? 'Publish Post' : 'Save Draft'}
+            </ButtonLoader>
+          </button>
+        </div>
       </form>
     </div>
   );

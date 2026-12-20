@@ -7,10 +7,10 @@ This guide explains how to populate the CSV template downloaded from **Admin Das
 Keep the header row exactly as generated:
 
 ```csv
-externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier
+externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier,unit,decimalPlaces
 ```
 
-Do not rename, remove, or reorder these headings unless the application importer is updated to match.
+Existing CSV files without the final two columns still work for choice-based questions.
 
 ## Column reference
 
@@ -19,8 +19,8 @@ Do not rename, remove, or reorder these headings unless the application importer
 | `externalId` | No | Your unique reference for the question. Maximum 100 characters. Using one is strongly recommended because it improves duplicate detection. | `moc-001` |
 | `stem` | Yes | Clinical scenario or background information shown before the question. | `A nurse is caring for a client with hyperkalemia.` |
 | `prompt` | Yes | The actual question the student must answer. | `Which ECG finding should the nurse expect?` |
-| `options` | Yes | At least two answer options. Use `id:text` pairs separated with `\|`, or use a JSON array for grouped questions. | `a:Peaked T waves\|b:U waves` |
-| `correctAnswers` | Yes | Correct option IDs separated with `\|`. IDs must match the IDs used in `options`. Order matters for `DRAG_DROP`. | `a` or `a\|c\|d` |
+| `options` | Except numeric | At least two answer options for choice-based items. Use `id:text` pairs separated with `\|` or use a JSON array for grouped questions. Leave blank for `NUMERIC_FILL_IN`. | `a:Peaked T waves\|b:U waves` |
+| `correctAnswers` | Yes | One numeric answer for `NUMERIC_FILL_IN`. For choice-based items, list correct option IDs separated with `\|`. Order matters for `DRAG_DROP`. | `2.50` or `a\|c\|d` |
 | `rationale` | Yes | Explanation shown after answering in Practice mode and during review. | `Hyperkalemia commonly produces tall peaked T waves.` |
 | `clientNeed` | Yes | One supported NCLEX Client Needs value from the list below. | `PHYSIOLOGICAL_ADAPTATION` |
 | `questionType` | No | Supported question type. Blank defaults to `MULTIPLE_CHOICE`. | `MULTIPLE_RESPONSE` |
@@ -28,6 +28,8 @@ Do not rename, remove, or reorder these headings unless the application importer
 | `difficulty` | No | Number from `0` to `1`. Blank defaults to `0.5`. | `0.65` |
 | `status` | No | `DRAFT`, `PUBLISHED`, or `ARCHIVED`. Blank defaults to `DRAFT`. | `PUBLISHED` |
 | `accessTier` | No | `FREE` or `PREMIUM`. Blank defaults to `FREE`. | `PREMIUM` |
+| `unit` | No | Unit shown next to the numeric answer box. Leave blank for a unitless answer. | `mL` |
+| `decimalPlaces` | Numeric only | Use `0`, `1`, or `2`. The answer key must have exactly that many decimal places. | `2` |
 
 ## Basic formatting rules
 
@@ -55,6 +57,15 @@ The parser treats the text before the first colon as the option ID. Additional c
 externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier
 phys-001,"A client has a serum potassium level of 6.4 mEq/L.","Which electrocardiogram finding should the nurse expect?","a:Peaked T waves|b:Prominent U waves|c:Prolonged QT interval|d:Narrowed QRS complex",a,"Hyperkalemia commonly causes tall peaked T waves and may progress to QRS widening.",PHYSIOLOGICAL_ADAPTATION,MULTIPLE_CHOICE,ZERO_ONE,0.55,PUBLISHED,FREE
 ```
+
+## Numeric fill-in-the-blank example
+
+```csv
+externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier,unit,decimalPlaces
+calc-001,"A practice syringe holds 5 mL and is half full.","How much liquid is in the syringe?",,2.50,"Half of 5 mL is 2.50 mL.",PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES,NUMERIC_FILL_IN,ZERO_ONE,0.5,DRAFT,FREE,mL,2
+```
+
+Keep the CSV answer column formatted as text in spreadsheets to preserve trailing zeros. In JSON use `"options": []`, `"correctAnswers": ["2.50"]`, `"content": {"numeric": {"unit": "mL", "decimalPlaces": 2}}`, and `"scoringMethod": "ZERO_ONE"` with the same question type and usual question fields.
 
 ## Multiple-response example
 
@@ -144,6 +155,7 @@ PHYSIOLOGICAL_ADAPTATION
 
 ```text
 MULTIPLE_CHOICE
+NUMERIC_FILL_IN
 MULTIPLE_RESPONSE
 EXTENDED_MULTIPLE_RESPONSE
 DRAG_DROP

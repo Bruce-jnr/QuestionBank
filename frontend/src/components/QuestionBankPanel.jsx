@@ -3,7 +3,7 @@ import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
 import AdminRecordDetails from './AdminRecordDetails';
 import { useConfirmation } from './confirmation';
-import { clientNeeds, questionTypes } from '../data/studyQuestions';
+import { clientNeeds, numericQuestionType, questionTypes } from '../data/studyQuestions';
 import {
   archiveQuestion,
   createQuestion,
@@ -35,6 +35,7 @@ const emptyQuestion = {
 };
 
 const emptyFilters = { status: '', accessTier: '', questionType: '', clientNeed: '', topicId: '' };
+const emptyNumericSettings = { unit: '', decimalPlaces: 0 };
 
 function apiQuestion(question) {
   const result = {
@@ -157,15 +158,23 @@ function parseOptions(value) {
     });
 }
 
-function normalizeImport(question) {
+function normalizeImport(question, isCsv) {
+  const questionType = question.questionType || 'MULTIPLE_CHOICE';
+  const numeric = questionType === numericQuestionType;
+  const content = question.content || {};
+  const precision = question.decimalPlaces;
+  const numericContent = numeric && isCsv
+    ? { ...content, numeric: { unit: question.unit || '', decimalPlaces: /^[012]$/.test(precision ?? '') ? Number(precision) : null } }
+    : content;
   const normalized = {
     externalId: question.externalId || null,
     stem: question.stem,
     prompt: question.prompt,
+    topicId: question.topicId,
     options: Array.isArray(question.options)
       ? question.options
       : parseOptions(question.options || ''),
-    content: question.content || {},
+    content: numericContent,
     correctAnswers: Array.isArray(question.correctAnswers)
       ? question.correctAnswers
       : (question.correctAnswers || '')
@@ -174,7 +183,7 @@ function normalizeImport(question) {
           .filter(Boolean),
     rationale: question.rationale,
     clientNeed: question.clientNeed,
-    questionType: question.questionType || 'MULTIPLE_CHOICE',
+    questionType,
     scoringMethod: question.scoringMethod || 'ZERO_ONE',
     difficulty: Number(question.difficulty || 0.5),
     status: question.status || 'DRAFT',
@@ -183,7 +192,7 @@ function normalizeImport(question) {
   return normalized;
 }
 
-export default function QuestionBankPanel() {
+export default function QuestionBankPanel({ onManageTopics }) {
   const requestConfirmation = useConfirmation();
   const [questions, setQuestions] = useState([]);
   const [clinicalTopics, setClinicalTopics] = useState(null);
@@ -260,6 +269,7 @@ export default function QuestionBankPanel() {
 
   function submitSearch(event) {
     event.preventDefault();
+    setError('');
     const term = search.trim();
     setAppliedSearch(term);
     setAppliedFilters(filters);
@@ -267,6 +277,7 @@ export default function QuestionBankPanel() {
   }
 
   function clearFilters() {
+    setError('');
     setSearch('');
     setAppliedSearch('');
     setFilters(emptyFilters);
@@ -326,14 +337,13 @@ export default function QuestionBankPanel() {
     setImporting(true);
     try {
       const text = await file.text();
-      const raw = file.name.toLowerCase().endsWith('.json')
-        ? JSON.parse(text)
-        : parseCsv(text);
+      const isCsv = !file.name.toLowerCase().endsWith('.json');
+      const raw = isCsv ? parseCsv(text) : JSON.parse(text);
       const importedRows = Array.isArray(raw) ? raw : raw.questions;
       if (!Array.isArray(importedRows) || !importedRows.length)
         throw new Error('The file does not contain any questions.');
       const questionsToImport = importedRows.map((question) => ({
-        ...normalizeImport(question),
+        ...normalizeImport(question, isCsv),
         ...(importTopicId ? { topicId: Number(importTopicId) } : {}),
       }));
       const result = await importQuestions(questionsToImport);
@@ -376,12 +386,14 @@ export default function QuestionBankPanel() {
 
   function downloadTemplate() {
     const header =
-      'externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier\n';
+      'externalId,stem,prompt,options,correctAnswers,rationale,clientNeed,questionType,scoringMethod,difficulty,status,accessTier,unit,decimalPlaces\n';
     const example =
-      'sample-001,"A nurse is caring for a client.","What should the nurse do first?","a:Assess the client|b:Call the provider",a,"Assessment comes before intervention.",MANAGEMENT_OF_CARE,MULTIPLE_CHOICE,ZERO_ONE,0.5,DRAFT,FREE\n';
+      'sample-001,"A nurse is caring for a client.","What should the nurse do first?","a:Assess the client|b:Call the provider",a,"Assessment comes before intervention.",MANAGEMENT_OF_CARE,MULTIPLE_CHOICE,ZERO_ONE,0.5,DRAFT,FREE,,\n';
+    const numericExample =
+      'sample-002,"A practice syringe holds 5 mL and is half full.","How much liquid is in the syringe?",,2.50,"Half of 5 mL is 2.50 mL.",PHARMACOLOGICAL_AND_PARENTERAL_THERAPIES,NUMERIC_FILL_IN,ZERO_ONE,0.5,DRAFT,FREE,mL,2\n';
     const link = document.createElement('a');
     link.href = URL.createObjectURL(
-      new Blob([header + example], { type: 'text/csv' }),
+      new Blob([header + example + numericExample], { type: 'text/csv' }),
     );
     link.download = 'question-import-template.csv';
     link.click();
@@ -408,7 +420,7 @@ export default function QuestionBankPanel() {
           </button>
         </div>
       </div>
-      {error && <p className="error-text" role="alert">{error}</p>}
+      {error && editing === null && form === emptyQuestion && <p className="error-text" role="alert">{error}</p>}
       {topicLoadError && <p className="error-text" role="alert">{topicLoadError}</p>}
       {notice && <p className="success-text" role="status">{notice}</p>}
       <div className="question-import-controls">
@@ -433,11 +445,23 @@ export default function QuestionBankPanel() {
             <span>Search questions</span>
             <input onChange={(event) => setSearch(event.target.value)} placeholder="ID, stem, or prompt..." value={search} />
           </label>
+          <label>
+            <span>Clinical topic</span>
+            <select value={filters.topicId} onChange={(event) => setFilters({ ...filters, topicId: event.target.value })}>
+              <option value="">All clinical topics</option>
+              <option value="unassigned">No clinical topic assigned</option>
+              {clinicalTopics?.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}
+            </select>
+          </label>
+          <label><span>Client need</span><select value={filters.clientNeed} onChange={(event) => setFilters({ ...filters, clientNeed: event.target.value })}><option value="">All client needs</option>{clientNeeds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
           <label><span>Status</span><select value={filters.status} onChange={(event) => setFilters({ ...filters, status: event.target.value })}><option value="">All statuses</option><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option><option value="ARCHIVED">Archived</option></select></label>
           <label><span>Access</span><select value={filters.accessTier} onChange={(event) => setFilters({ ...filters, accessTier: event.target.value })}><option value="">All access</option><option value="FREE">Free</option><option value="PREMIUM">Premium</option></select></label>
           <label><span>Question type</span><select value={filters.questionType} onChange={(event) => setFilters({ ...filters, questionType: event.target.value })}><option value="">All types</option>{questionTypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          <label><span>Client need</span><select value={filters.clientNeed} onChange={(event) => setFilters({ ...filters, clientNeed: event.target.value })}><option value="">All client needs</option>{clientNeeds.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          {clinicalTopics?.length > 0 && <label><span>Clinical topic</span><select value={filters.topicId} onChange={(event) => setFilters({ ...filters, topicId: event.target.value })}><option value="">All clinical topics</option>{clinicalTopics.map((topic) => <option key={topic.id} value={topic.id}>{topic.name}</option>)}</select></label>}
+          {clinicalTopics?.length === 0 && (
+            <p className="question-filter-help">
+              Create clinical topics in <button className="text-button" onClick={onManageTopics} type="button">Study Topics</button>, then assign them to questions.
+            </p>
+          )}
           <div className="question-filter-actions">
             <button aria-busy={loadingAction === 'search'} disabled={loading} type="submit"><ButtonLoader loading={loadingAction === 'search'} loadingText="Filtering...">Apply filters</ButtonLoader></button>
             <button className="secondary-button" disabled={loading} onClick={clearFilters} type="button">Clear</button>
@@ -564,10 +588,12 @@ export default function QuestionBankPanel() {
         <QuestionEditor
           clinicalTopics={clinicalTopics}
           editing={editing}
+          error={error}
           form={form}
           onClose={() => {
             setEditing(null);
             setForm(emptyQuestion);
+            setError('');
           }}
           onSave={saveQuestion}
           saving={saving}
@@ -664,10 +690,32 @@ function MatrixQuestionEditor({ form, setForm }) {
   );
 }
 
-function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving, setForm }) {
+function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave, saving, setForm }) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const setField = (field, value) => setForm({ ...form, [field]: value });
+  const numeric = form.questionType === numericQuestionType;
+  const numericSettings = form.content.numeric || emptyNumericSettings;
+  function changeQuestionType(questionType) {
+    const content = { ...form.content };
+    if (questionType === numericQuestionType) {
+      delete content.matrix;
+      content.numeric = emptyNumericSettings;
+      setForm({ ...form, questionType, content, options: [], correctAnswers: [], scoringMethod: 'ZERO_ONE' });
+      return;
+    }
+    delete content.numeric;
+    const next = {
+      ...form, content, questionType,
+      ...(numeric ? { options: emptyQuestion.options, correctAnswers: emptyQuestion.correctAnswers } : {}),
+    };
+    setForm(questionType === 'MATRIX_GRID' ? ensureMatrixForm(next) : next);
+  }
+
+  function setNumericSetting(field, value) {
+    setField('content', { ...form.content, numeric: { ...numericSettings, [field]: value } });
+  }
+
   function setOption(index, field, value) {
     setField(
       'options',
@@ -734,6 +782,7 @@ function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving
             <ActionIcon name="close" />
           </button>
         </div>
+        {error && <p className="error-text" role="alert">{error}</p>}
         <div className="question-form-grid">
           <label>
             External ID
@@ -839,12 +888,7 @@ function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving
             Question type
             <select
               value={form.questionType}
-              onChange={(event) => {
-                const questionType = event.target.value;
-                setForm(questionType === 'MATRIX_GRID'
-                  ? ensureMatrixForm({ ...form, questionType })
-                  : { ...form, questionType });
-              }}
+              onChange={(event) => changeQuestionType(event.target.value)}
             >
               {questionTypes.map(([value, label]) => (
                 <option key={value} value={value}>
@@ -856,6 +900,7 @@ function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving
           <label>
             Scoring
             <select
+              disabled={numeric}
               value={form.scoringMethod}
               onChange={(event) =>
                 setField('scoringMethod', event.target.value)
@@ -889,7 +934,28 @@ function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving
             />
           </label>
         </div>
-        {form.questionType === 'MATRIX_GRID' ? (
+        {numeric ? (
+          <fieldset className="numeric-question-settings question-form-grid">
+            <legend>Numeric answer</legend>
+            <label>
+              Correct answer
+              <input inputMode="decimal" maxLength={32} onChange={(event) => setField('correctAnswers', [event.target.value])} required value={form.correctAnswers[0] ?? ''} />
+            </label>
+            <label>
+              Unit (optional)
+              <input maxLength={30} onChange={(event) => setNumericSetting('unit', event.target.value)} placeholder="mL" value={numericSettings.unit ?? ''} />
+            </label>
+            <label>
+              Required decimal places
+              <select onChange={(event) => setNumericSetting('decimalPlaces', Number(event.target.value))} value={numericSettings.decimalPlaces}>
+                <option value={0}>0 (whole number)</option>
+                <option value={1}>1 decimal place</option>
+                <option value={2}>2 decimal places</option>
+              </select>
+            </label>
+            <small className="full-field">Enter the rounded answer with the required decimal places, including any trailing zeros.</small>
+          </fieldset>
+        ) : form.questionType === 'MATRIX_GRID' ? (
           <MatrixQuestionEditor form={ensureMatrixForm(form)} setForm={setForm} />
         ) : <fieldset className="question-options">
           <legend>Answer options</legend>
@@ -952,7 +1018,7 @@ function QuestionEditor({ clinicalTopics, editing, form, onClose, onSave, saving
             Add option
           </button>
         </fieldset>}
-        {form.questionType !== 'MATRIX_GRID' && <label>
+        {!numeric && form.questionType !== 'MATRIX_GRID' && <label>
           Correct answer IDs
           <input
             required

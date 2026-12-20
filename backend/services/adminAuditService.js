@@ -17,7 +17,7 @@ function recordAdminEvent(
   });
 }
 
-function auditChange(actor, event, change) {
+function auditChange(actor, event, change, transactionOptions) {
   return prisma.$transaction(async (tx) => {
     const result = await change(tx);
     if (result !== false && result !== null) {
@@ -27,7 +27,7 @@ function auditChange(actor, event, change) {
       });
     }
     return result;
-  });
+  }, transactionOptions);
 }
 
 module.exports = { auditChange, recordAdminEvent };
