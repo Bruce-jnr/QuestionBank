@@ -52,6 +52,8 @@ ADMIN_PASSWORD=replace-with-your-admin-password
 ADMIN_EMAIL=replace-with-your-admin-recovery-address
 ```
 
+Sign in with the email on the admin account, the password, and the six-digit authenticator code. On a fresh database, the seed uses `ADMIN_EMAIL` for that address. Keep the admin username as the key in `ADMIN_TOTP_SECRETS` so the same authenticator works after a verified email change.
+
 ### Mailtrap for contact and account recovery
 
 1. In Mailtrap **Sending Domains**, add your sending domain and publish the DNS records Mailtrap gives you. Wait for verification and the compliance check.

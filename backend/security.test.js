@@ -5,7 +5,7 @@ const express = require('express');
 
 process.env.JWT_SECRET = 'unit-test-secret-for-session-version-verification';
 const prisma = {
-  admin: { findUnique: mock.fn(), findFirst: mock.fn(), updateMany: mock.fn() },
+  admin: { findUnique: mock.fn(), findFirst: mock.fn(), findMany: mock.fn(), updateMany: mock.fn() },
   adminAuditLog: { create: mock.fn(), findMany: mock.fn(async () => []) },
   student: { findUnique: mock.fn() },
   loginSession: { findUnique: mock.fn(), create: mock.fn(), deleteMany: mock.fn(async () => ({ count: 0 })) },
@@ -435,11 +435,11 @@ test('Express protects and paginates the audit log for admin changes', async (co
   await unsupported.arrayBuffer();
 });
 
-test('admin password sign-in requires a fresh authenticator code', async (context) => {
+test('admin email sign-in requires an unambiguous email and a fresh authenticator code', async (context) => {
   const secret = generateSecret();
   const password = 'fixture-password-only';
   const account = {
-    id: 1, username: 'test-admin', password: await hashPassword(password),
+    id: 1, username: 'test-admin', email: 'Admin@Example.test', password: await hashPassword(password),
     session_version: 1, login_failures: 0, login_retry_at: null, last_totp_step: null,
   };
   const previousSecrets = process.env.ADMIN_TOTP_SECRETS;
@@ -448,22 +448,42 @@ test('admin password sign-in requires a fresh authenticator code', async (contex
     if (previousSecrets === undefined) delete process.env.ADMIN_TOTP_SECRETS;
     else process.env.ADMIN_TOTP_SECRETS = previousSecrets;
   });
-  prisma.admin.findUnique.mock.mockImplementation(async () => ({ ...account }));
+  let duplicate = false;
+  prisma.admin.findMany.mock.mockImplementation(async ({ where, take }) => {
+    assert.equal(take, 2);
+    assert.equal(where.email.mode, 'insensitive');
+    if (where.email.equals !== account.email.toLowerCase()) return [];
+    return duplicate ? [account, { ...account, id: 2 }] : [{ ...account }];
+  });
   prisma.admin.updateMany.mock.mockImplementation(async ({ where, data }) => {
     if (where.OR && account.last_totp_step >= data.last_totp_step) return { count: 0 };
     Object.assign(account, data);
     return { count: 1 };
   });
   prisma.$transaction.mock.mockImplementation(async (operation) => operation(prisma));
-  const request = (code) => ({ headers: {}, body: { username: account.username, password, code } });
+  const request = (code, email = '  ADMIN@example.test  ') => ({ headers: {}, body: { email, password, code } });
   const cookie = mock.fn();
   const code = generateSync({ secret });
   const missing = response();
   await login(request(), missing);
   assert.equal(missing.statusCode, 400);
+  const usingUsername = response();
+  await login(request(code, account.username), usingUsername);
+  assert.equal(usingUsername.statusCode, 400);
+  const unknownEmail = response();
+  await login(request(code, 'other@example.test'), unknownEmail);
+  assert.equal(unknownEmail.statusCode, 401);
+  duplicate = true;
+  const ambiguous = response();
+  await login(request(code), ambiguous);
+  assert.equal(ambiguous.statusCode, 401);
+  assert.equal(ambiguous.body.error, unknownEmail.body.error);
+  duplicate = false;
   const accepted = { ...response(), cookie };
   await login(request(code), accepted);
   assert.equal(accepted.statusCode, 200);
+  assert.equal(accepted.body.user.username, account.username);
+  assert.equal(prisma.adminAuditLog.create.mock.calls.at(-1).arguments[0].data.admin_username, account.username);
   assert.equal(accepted.body.token, undefined);
   assert.equal(cookie.mock.calls[0].arguments[2].httpOnly, true);
   assert.equal(prisma.loginSession.create.mock.callCount(), 1);

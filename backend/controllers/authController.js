@@ -1,13 +1,14 @@
 const { z } = require('zod');
 const { verifySync } = require('otplib');
-const { comparePassword, loginPasswordSchema } = require('../src/config/auth');
+const { comparePassword, emailSchema, loginPasswordSchema } = require('../src/config/auth');
+const Admin = require('../models/Admin');
 const prisma = require('../src/config/database');
 const { recordAdminEvent } = require('../services/adminAuditService');
 const { reserveLoginAttempt, clearLoginFailures, dummyPasswordHash } = require('../services/loginAttempts');
 const { createLoginSession, setLoginCookie } = require('../services/loginSessionService');
 
 const loginSchema = z.object({
-  username: z.string().min(1).max(255),
+  email: emailSchema,
   password: loginPasswordSchema,
   code: z.string().regex(/^\d{6}$/),
 });
@@ -29,19 +30,20 @@ function authenticatorStep(account, code) {
 async function login(req, res) {
   const input = loginSchema.safeParse(req.body);
   if (!input.success) {
-    return res.status(400).json({ error: 'Enter your username, password, and six-digit authenticator code' });
+    return res.status(400).json({ error: 'Enter your email address, password, and six-digit authenticator code' });
   }
-  const { username, password, code } = input.data;
-  const account = await prisma.admin.findUnique({ where: { username } });
+  const { email, password, code } = input.data;
+  const account = await Admin.findByEmail(email);
   if (account && !await reserveLoginAttempt('admin', account)) {
     return res.status(429).json({ error: 'Too many sign-in attempts. Wait a few minutes and try again.' });
   }
   const passwordValid = await comparePassword(password, account?.password || dummyPasswordHash);
-  const denied = () => res.status(401).json({ error: 'Invalid username, password, or authenticator code' });
+  const denied = () => res.status(401).json({ error: 'Invalid email, password, or authenticator code' });
   if (!account || !passwordValid) return denied();
 
   const step = authenticatorStep(account, code);
   if (step === null) return denied();
+  const { username } = account;
   const token = await prisma.$transaction(async (tx) => {
     const { count } = await tx.admin.updateMany({
       where: {

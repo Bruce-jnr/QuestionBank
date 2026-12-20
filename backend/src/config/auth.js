@@ -6,6 +6,7 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
   throw new Error('JWT_SECRET must be set in .env and contain at least 32 characters');
 }
 const loginPasswordSchema = z.string().min(1).refine((password) => Buffer.byteLength(password, 'utf8') <= 72);
+const emailSchema = z.string().trim().email().max(255).transform((email) => email.toLowerCase());
 const newPasswordSchema = z.string().min(8).refine(
   (password) => Buffer.byteLength(password, 'utf8') <= 72,
   'Passwords must be 72 bytes or fewer',
@@ -19,6 +20,7 @@ async function comparePassword(password, hash) {
 }
 
 module.exports = {
+  emailSchema,
   loginPasswordSchema,
   hashPassword,
   newPasswordSchema,

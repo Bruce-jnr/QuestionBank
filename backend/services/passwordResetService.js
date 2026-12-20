@@ -2,14 +2,14 @@ const { logError } = require('../utils/logError');
 const crypto = require('crypto');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
-const { hashPassword, newPasswordSchema } = require('../src/config/auth');
+const { emailSchema, hashPassword, newPasswordSchema } = require('../src/config/auth');
+const Admin = require('../models/Admin');
 const { sendEmail } = require('./emailService');
 const { recordAdminEvent } = require('./adminAuditService');
 const { clearLoginFailures } = require('./loginAttempts');
 
 const OTP_LIFETIME_MS = 10 * 60 * 1000;
 const MAX_OTP_ATTEMPTS = 5;
-const emailSchema = z.string().trim().email().max(255).transform((email) => email.toLowerCase());
 const codeSchema = z.string().trim().regex(/^\d{6}$/, 'Enter the six-digit code');
 const requestSchema = z.object({ email: emailSchema });
 const resetSchema = z.object({
@@ -38,12 +38,7 @@ async function findAccount(accountType, email) {
   if (accountType === 'student') {
     return prisma.student.findFirst({ where: { email, status: 'ACTIVE', google_subject: null, password: { not: null } }, select });
   }
-  const admins = await prisma.admin.findMany({
-    where: { email: { equals: email, mode: 'insensitive' } },
-    select: { ...select, username: true },
-    take: 2,
-  });
-  return admins.length === 1 ? admins[0] : null;
+  return Admin.findByEmail(email, { ...select, username: true });
 }
 
 async function issueChallenge(accountType, account, email) {
@@ -161,6 +156,6 @@ async function completePasswordReset(accountType, req, res) {
 }
 
 module.exports = {
-  checkChallenge, codeSchema, completePasswordReset, consumeChallenge, emailSchema,
+  checkChallenge, codeSchema, completePasswordReset, consumeChallenge,
   issueChallenge, requestPasswordReset, sendPasswordResetCode, StaleChallenge,
 };

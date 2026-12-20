@@ -87,6 +87,8 @@ CONTACT_EMAIL=support@cbrucenclex.com
 
 Generate one setup key per administrator with `npm --prefix backend run admin:authenticator-key` after installing dependencies. Add each key to an authenticator app and set `ADMIN_TOTP_SECRETS` to a JSON object mapping each exact admin username to its own setup key. Keep those keys private. Follow the [Railway rollout instructions](RAILWAY_DEPLOYMENT.md#enroll-admin-authenticators-before-deploying) for a deployed site.
 
+Sign in with the email address on the admin account, the password, and a current authenticator code. Use the newly verified email after changing it in **Account**.
+
 ### Mailtrap email
 
 - Set `MAILTRAP_KEY` to the API token from Mailtrap Email Sending for your sending domain.

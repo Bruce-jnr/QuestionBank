@@ -8,7 +8,7 @@ import { publicUrl } from '../utils/portals';
 
 export default function AdminPage() {
   const [credentials, setCredentials] = useState({
-    username: '',
+    email: '',
     password: '',
     code: '',
   });
@@ -56,16 +56,19 @@ export default function AdminPage() {
               <p>Sign in to manage NCLEX resources.</p>
             </div>
             <label>
-              Username
+              Email address
               <input
                 autoComplete="username"
                 disabled={submitting}
+                maxLength={255}
+                name="email"
                 required
-                value={credentials.username}
+                type="email"
+                value={credentials.email}
                 onChange={(event) =>
                   setCredentials({
                     ...credentials,
-                    username: event.target.value,
+                    email: event.target.value,
                   })
                 }
               />
@@ -103,7 +106,7 @@ export default function AdminPage() {
             >
               Forgot password?
             </button>
-            {error && <p className="error-text">{error}</p>}
+            {error && <p className="error-text" role="alert">{error}</p>}
           </form>
         )}
       </div>

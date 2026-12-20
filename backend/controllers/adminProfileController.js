@@ -3,10 +3,10 @@ const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { auditChange, recordAdminEvent } = require('../services/adminAuditService');
 const Admin = require('../models/Admin');
-const { comparePassword, hashPassword, newPasswordSchema } = require('../src/config/auth');
+const { comparePassword, emailSchema, hashPassword, newPasswordSchema } = require('../src/config/auth');
 const { sendEmail } = require('../services/emailService');
 const {
-  checkChallenge, codeSchema, consumeChallenge, emailSchema, issueChallenge, StaleChallenge,
+  checkChallenge, codeSchema, consumeChallenge, issueChallenge, StaleChallenge,
 } = require('../services/passwordResetService');
 
 const challengeType = 'admin-email';

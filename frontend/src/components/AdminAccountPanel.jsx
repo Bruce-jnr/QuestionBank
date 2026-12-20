@@ -58,14 +58,14 @@ export default function AdminAccountPanel({ onSignOut }) {
       {profile ? (
         <div className="account-forms">
           <form key={pendingEmail ? 'confirm' : 'email'} className="dashboard-panel stacked-form" onSubmit={save}>
-            <h2>Recovery email</h2>
+            <h2>Sign-in and recovery email</h2>
             {pendingEmail ? (
               <>
                 <p role="status">Enter the code sent to {pendingEmail}.</p>
                 <label>Verification code<input autoComplete="one-time-code" inputMode="numeric" name="code" pattern="[0-9]{6}" required /></label>
               </>
             ) : (
-              <label>Recovery email address<input autoComplete="email" maxLength={255} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label>
+              <label>Email address<input autoComplete="email" maxLength={255} onChange={(event) => setEmail(event.target.value)} required type="email" value={email} /></label>
             )}
             <PasswordField autoComplete="current-password" label="Current password" name="currentPassword" required />
             <button disabled={busy} type="submit"><ButtonLoader loading={busy} loadingText="Saving…">{pendingEmail ? 'Confirm email' : 'Send verification code'}</ButtonLoader></button>
