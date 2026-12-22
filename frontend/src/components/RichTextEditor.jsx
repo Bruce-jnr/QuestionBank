@@ -1,10 +1,12 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { TableKit } from '@tiptap/extension-table';
 import { editorDocument, readFraction, writeRichText } from '../utils/richText';
 import { Fraction } from './fractionExtension';
+import { RationaleImage } from './rationaleImageExtension';
+import RationaleImageDialog from './RationaleImageDialog';
 import './RichText.css';
 
 const extensions = [
@@ -20,6 +22,7 @@ const extensions = [
   TableKit.configure({ table: { renderWrapper: true } }),
   Fraction,
 ];
+const rationaleExtensions = [...extensions, RationaleImage];
 
 const formatButtons = [
   ['bold', 'Bold', <b>B</b>, 'toggleBold'],
@@ -53,12 +56,15 @@ function EditorButton({ children, disabled, label, onClick, pressed }) {
   );
 }
 
-export default function RichTextEditor({ className = '', disabled = false, label, onChange, placeholder, value }) {
+export default function RichTextEditor({ allowImages = false, className = '', disabled = false, label, onChange, placeholder, value }) {
   const id = useId();
   const fractionDialog = useRef(null);
   const fractionSelection = useRef(null);
+  const imageDialog = useRef(null);
+  const imageSelection = useRef(null);
+  const [editingImage, setEditingImage] = useState(null);
   const editor = useEditor({
-    extensions,
+    extensions: allowImages ? rationaleExtensions : extensions,
     content: editorDocument(value),
     editable: !disabled,
     editorProps: {
@@ -67,6 +73,10 @@ export default function RichTextEditor({ className = '', disabled = false, label
         'aria-multiline': 'true',
         'data-placeholder': placeholder,
         role: 'textbox',
+      },
+      handleClickOn: (_view, _pos, node, nodePos, _event, direct) => {
+        if (!direct || node.type.name !== 'rationaleImage') return false;
+        return editor.commands.setNodeSelection(nodePos);
       },
     },
     onUpdate: ({ editor: instance }) => {
@@ -78,6 +88,9 @@ export default function RichTextEditor({ className = '', disabled = false, label
     selector: ({ editor: instance }) => ({
       active: formatButtons.map(([mark]) => Boolean(instance?.isActive(mark))),
       inTable: Boolean(instance?.isActive('table')),
+      image: instance?.state.selection.node?.type.name === 'rationaleImage'
+        ? instance.state.selection.node.attrs
+        : null,
     }),
   });
 
@@ -112,6 +125,17 @@ export default function RichTextEditor({ className = '', disabled = false, label
     editor.chain().focus().insertContentAt(fractionSelection.current, { type: 'fraction', attrs }).run();
   }
 
+  function openImageDialog() {
+    const { from, to } = editor.state.selection;
+    imageSelection.current = { from, to };
+    setEditingImage({ image: state?.image ?? null });
+  }
+
+  useEffect(() => {
+    if (!editingImage || !imageDialog.current || imageDialog.current.open) return;
+    imageDialog.current.showModal();
+  }, [editingImage]);
+
   return (
     <div className={`rich-text-field ${className}`}>
       <span id={id}>{label}</span>
@@ -138,6 +162,11 @@ export default function RichTextEditor({ className = '', disabled = false, label
           >
             Insert table
           </EditorButton>
+          {allowImages && (
+            <EditorButton disabled={!editor || disabled} label={state?.image ? 'Edit image' : 'Insert image'} onClick={openImageDialog}>
+              {state?.image ? 'Edit image' : 'Insert image'}
+            </EditorButton>
+          )}
         </div>
         {state?.inTable && (
           <div aria-label="Table options" className="rich-text-toolbar rich-text-table-actions" role="group">
@@ -168,6 +197,15 @@ export default function RichTextEditor({ className = '', disabled = false, label
           </form>
         </dialog>,
         document.body,
+      )}
+      {allowImages && (
+        <RationaleImageDialog
+          dialogRef={imageDialog}
+          image={editingImage?.image}
+          onClose={() => setEditingImage(null)}
+          onInsert={(attrs) => editor.chain().focus().insertContentAt(imageSelection.current, { type: 'rationaleImage', attrs }).run()}
+          onRemove={() => editor.chain().focus().deleteRange(imageSelection.current).run()}
+        />
       )}
     </div>
   );

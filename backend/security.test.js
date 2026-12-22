@@ -36,6 +36,7 @@ const { createQuestion, importQuestions, updateQuestion } = require('./controlle
 const { startPreview, submitAnswer: submitPreviewAnswer } = require('./controllers/guestQuestionController');
 const { calculateScore } = require('./utils/scoringEngine');
 const { numericQuestionType } = require('./utils/numericAnswer');
+const { rationaleForStorage, rationaleWithMedia } = require('./utils/questionMedia');
 const Comment = require('./models/Comment');
 const { mountExpressRoutes } = require('./routes/express');
 const { login } = require('./controllers/authController');
@@ -562,8 +563,48 @@ test('creating, importing, and editing numeric questions validate the entire ans
   assert.equal(prisma.$transaction.mock.calls.at(-1).arguments[1].isolationLevel, 'Serializable');
 });
 
-test('numeric practice, test, and guest routes share scoring and reveal answers at the right time', async () => {
-  const question = numericFixture;
+test('rationale image URLs are derived from bucket keys', (context) => {
+  const previous = process.env.AWS_MEDIA_BASE_URL;
+  process.env.AWS_MEDIA_BASE_URL = 'https://media.example.test/previous/';
+  context.after(() => {
+    if (previous === undefined) delete process.env.AWS_MEDIA_BASE_URL;
+    else process.env.AWS_MEDIA_BASE_URL = previous;
+  });
+  const key = 'questions/teaching images/c0df0121-d159-4a16-b06c-298d5fac56a9.webp';
+  const rationale = JSON.stringify({
+    format: 'nclex-rich-text-v1',
+    doc: { type: 'doc', content: [
+      { type: 'rationaleImage', attrs: { key, src: 'https://outside.example.test/image', alt: ' Reference image ', caption: 'Figure 1' } },
+      { type: 'rationaleImage', attrs: { key: '../' + key, src: 'https://outside.example.test/image' } },
+    ] },
+  });
+  const stored = rationaleForStorage(rationale);
+  const [valid, invalid] = JSON.parse(stored).doc.content.map((node) => node.attrs);
+  assert.deepEqual(valid, { key, alt: 'Reference image', caption: 'Figure 1' });
+  assert.equal(invalid.key, '');
+  assert.ok(!stored.includes('outside.example.test'));
+  process.env.AWS_MEDIA_BASE_URL = 'https://media.example.test/current/';
+  const [resolved, skipped] = JSON.parse(rationaleWithMedia(stored)).doc.content.map((node) => node.attrs);
+  assert.equal(resolved.src, `https://media.example.test/current/${key.replace(' ', '%20')}`);
+  assert.equal(skipped.src, '');
+  assert.equal(rationaleWithMedia('A plain-text rationale'), 'A plain-text rationale');
+});
+
+test('numeric practice, test, and guest routes share scoring and reveal answers at the right time', async (context) => {
+  const previous = process.env.AWS_MEDIA_BASE_URL;
+  process.env.AWS_MEDIA_BASE_URL = 'https://media.example.test';
+  context.after(() => {
+    if (previous === undefined) delete process.env.AWS_MEDIA_BASE_URL;
+    else process.env.AWS_MEDIA_BASE_URL = previous;
+  });
+  const key = 'question-images/c0df0121-d159-4a16-b06c-298d5fac56a9.png';
+  const question = { ...numericFixture, rationale: JSON.stringify({
+    format: 'nclex-rich-text-v1',
+    doc: { type: 'doc', content: [{ type: 'rationaleImage', attrs: { key, alt: 'Reference image' } }] },
+  }) };
+  function assertRationaleImage(rationale) {
+    assert.equal(JSON.parse(rationale).doc.content[0].attrs.src, `https://media.example.test/${key}`);
+  }
   const sessionQuestion = { question_id: question.id, position: 1, question };
   const session = { id: 'test-session', mode: 'TEST', answers: [], session_questions: [sessionQuestion] };
   prisma.question.findMany.mock.mockImplementation(async ({ where }) => {
@@ -591,6 +632,7 @@ test('numeric practice, test, and guest routes share scoring and reveal answers 
   await submitPreviewAnswer({ body: { ...body, selected: ['2.5'] } }, guest);
   assert.equal(guest.body.isCorrect, false);
   assert.deepEqual(guest.body.correctAnswers, ['2.50']);
+  assertRationaleImage(guest.body.rationale);
   const invalidGuest = response();
   await submitPreviewAnswer({ body: { ...body, selected: ['2.50 mL'] } }, invalidGuest);
   assert.equal(invalidGuest.statusCode, 400);
@@ -601,17 +643,19 @@ test('numeric practice, test, and guest routes share scoring and reveal answers 
   const resumed = response();
   await getSession(req, resumed);
   assert.equal(resumed.body.session.questions[0].correctAnswers, undefined);
+  assert.equal(resumed.body.session.questions[0].rationale, undefined);
   assert.deepEqual(resumed.body.session.questions[0].answer.selected, ['2.50']);
   const completed = response();
   await finalizeSession(req, completed);
   assert.equal(completed.body.session.score, 1);
   assert.equal(completed.body.session.maxScore, 1);
   assert.deepEqual(completed.body.session.questions[0].correctAnswers, ['2.50']);
+  assertRationaleImage(completed.body.session.questions[0].rationale);
 
   session.mode = 'PRACTICE';
   session.is_completed = false;
   const practice = response();
   await submitAnswer(req, practice);
   assert.equal(practice.body.answer.isCorrect, true);
-  assert.equal(practice.body.answer.rationale, question.rationale);
+  assertRationaleImage(practice.body.answer.rationale);
 });

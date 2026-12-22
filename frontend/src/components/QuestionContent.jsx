@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 
 function preventClinicalImageCopy(event) {
-  if (event.target instanceof Element && event.target.closest('.question-clinical-image a')) {
+  if (event.target instanceof Element && event.target.closest('.question-clinical-image a, .rich-text-rationale-image img')) {
     event.preventDefault();
   }
 }

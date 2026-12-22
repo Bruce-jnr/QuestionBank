@@ -5,7 +5,7 @@ const {
   auditChange,
   recordAdminEvent,
 } = require('../services/adminAuditService');
-const { questionWithMedia } = require('../utils/questionMedia');
+const { questionWithMedia, rationaleForStorage } = require('../utils/questionMedia');
 const { clientNeeds, questionTypes } = require('../utils/studyQuestions');
 const { clinicalTopicWhere, topicIdSchema } = require('../utils/studyTopics');
 const { numericQuestionType, parseNumericAnswer } = require('../utils/numericAnswer');
@@ -97,7 +97,7 @@ function questionData(data, createdBy) {
     ...(data.correctAnswers !== undefined
       ? { correct_answers: data.correctAnswers }
       : {}),
-    ...(data.rationale !== undefined ? { rationale: data.rationale } : {}),
+    ...(data.rationale !== undefined ? { rationale: rationaleForStorage(data.rationale) } : {}),
     ...(data.clientNeed !== undefined ? { client_need: data.clientNeed } : {}),
     ...(data.topicId !== undefined ? { topic_id: data.topicId } : {}),
     ...(data.questionType !== undefined

@@ -2,6 +2,7 @@ const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
+const { rationaleWithMedia } = require('../utils/questionMedia');
 const { numericQuestionType, validNumericSubmission } = require('../utils/numericAnswer');
 const {
   clientNeeds,
@@ -132,7 +133,7 @@ async function submitAnswer(req, res) {
     return res.json({
       ...score,
       correctAnswers: question.correct_answers,
-      rationale: question.rationale,
+      rationale: rationaleWithMedia(question.rationale),
     });
   } catch (error) {
     logError('Guest answer error:', error, req);

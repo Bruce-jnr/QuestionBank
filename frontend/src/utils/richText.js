@@ -31,3 +31,18 @@ export function readFraction(attrs) {
   if (!numerator || !denominator || numerator.length > 32 || denominator.length > 32) return null;
   return { numerator, denominator };
 }
+
+export function readRationaleImage(attrs) {
+  if (typeof attrs?.key !== 'string' || !attrs.key || typeof attrs.src !== 'string') return null;
+  try {
+    const url = new URL(attrs.src);
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+    return {
+      src: url.href,
+      alt: typeof attrs.alt === 'string' ? attrs.alt : '',
+      caption: typeof attrs.caption === 'string' ? attrs.caption : '',
+    };
+  } catch {
+    return null;
+  }
+}

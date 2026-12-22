@@ -699,7 +699,7 @@ function MatrixQuestionEditor({ form, setForm }) {
 function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave, saving, setForm }) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
-  const setField = (field, value) => setForm({ ...form, [field]: value });
+  const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const numeric = form.questionType === numericQuestionType;
   const numericSettings = form.content.numeric || emptyNumericSettings;
   function changeQuestionType(questionType) {
@@ -1043,6 +1043,7 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
         </label>}
         <Suspense fallback={<p role="status">Loading rationale editor…</p>}>
           <RichTextEditor
+            allowImages
             disabled={saving}
             label="Rationale"
             onChange={(value) => setField('rationale', value)}

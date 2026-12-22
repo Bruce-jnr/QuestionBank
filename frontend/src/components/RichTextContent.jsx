@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { readFraction, readRichText } from '../utils/richText';
+import { readFraction, readRationaleImage, readRichText } from '../utils/richText';
 import './RichText.css';
 
 const elements = {
@@ -34,6 +34,16 @@ function renderNode(node, key, depth = 0) {
       <math className="rich-text-fraction" key={key}>
         <mfrac><mtext>{fraction.numerator}</mtext><mtext>{fraction.denominator}</mtext></mfrac>
       </math>
+    );
+  }
+  if (node.type === 'rationaleImage') {
+    const image = readRationaleImage(node.attrs);
+    if (!image) return null;
+    return (
+      <figure className="rich-text-rationale-image" key={key}>
+        <img alt={image.alt} draggable={false} loading="lazy" src={image.src} />
+        {image.caption && <figcaption>{image.caption}</figcaption>}
+      </figure>
     );
   }
   if (node.type === 'hardBreak') return <br key={key} />;

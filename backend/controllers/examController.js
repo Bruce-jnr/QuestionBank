@@ -2,6 +2,7 @@ const { logError } = require('../utils/logError');
 const { z } = require('zod');
 const prisma = require('../src/config/database');
 const { calculateScore } = require('../utils/scoringEngine');
+const { rationaleWithMedia } = require('../utils/questionMedia');
 const { numericQuestionType, validNumericSubmission } = require('../utils/numericAnswer');
 const {
   clientNeeds,
@@ -73,7 +74,7 @@ function sessionPayload(session) {
         ...(reveal
           ? {
               correctAnswers: question.correct_answers,
-              rationale: question.rationale,
+              rationale: rationaleWithMedia(question.rationale),
             }
           : {}),
         position,
@@ -246,7 +247,7 @@ async function submitAnswer(req, res) {
           pointsEarned: answer.points_earned,
           pointsPossible: answer.points_possible,
           correctAnswers: sessionQuestion.question.correct_answers,
-          rationale: sessionQuestion.question.rationale,
+          rationale: rationaleWithMedia(sessionQuestion.question.rationale),
         },
       });
     }
