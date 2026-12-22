@@ -70,6 +70,7 @@ export default function RichTextEditor({ allowImages = false, className = '', di
     editorProps: {
       attributes: {
         'aria-labelledby': id,
+        'aria-describedby': `${id}-math-hint`,
         'aria-multiline': 'true',
         'data-placeholder': placeholder,
         role: 'textbox',
@@ -184,6 +185,9 @@ export default function RichTextEditor({ allowImages = false, className = '', di
         )}
         <EditorContent className="rich-text-content" editor={editor} />
       </div>
+      <small className="rich-text-hint" id={`${id}-math-hint`}>
+        Wrap equations in <code>{'\\[ … \\]'}</code> for a separate line or <code>{'\\( … \\)'}</code> for inline math.
+      </small>
       {createPortal(
         <dialog aria-labelledby={`${id}-fraction-title`} className="confirmation-dialog" ref={fractionDialog}>
           <h2 id={`${id}-fraction-title`}>Insert fraction</h2>

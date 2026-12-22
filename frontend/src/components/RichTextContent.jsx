@@ -1,6 +1,9 @@
-import { createElement } from 'react';
+import { createElement, lazy, Suspense } from 'react';
+import { formatMathBlocks, latexNode } from '../utils/latex';
 import { readFraction, readRationaleImage, readRichText } from '../utils/richText';
 import './RichText.css';
+
+const LatexFormula = lazy(() => import('./LatexFormula'));
 
 const elements = {
   paragraph: 'p',
@@ -27,6 +30,15 @@ function renderNode(node, key, depth = 0) {
     const text = Array.from(activeMarks).reduce((result, mark) => createElement(marks[mark], null, result), node.text);
     return <span key={key}>{text}</span>;
   }
+  if (node.type === latexNode) {
+    return (
+      <span className={node.display ? 'rich-text-math-display' : undefined} key={key}>
+        <Suspense fallback={node.raw}>
+          <LatexFormula display={node.display} raw={node.raw} source={node.source} />
+        </Suspense>
+      </span>
+    );
+  }
   if (node.type === 'fraction') {
     const fraction = readFraction(node.attrs);
     if (!fraction) return null;
@@ -50,7 +62,7 @@ function renderNode(node, key, depth = 0) {
   if (node.type !== 'table' && !Object.hasOwn(elements, node.type)) return null;
 
   const children = Array.isArray(node.content)
-    ? node.content.map((child, index) => renderNode(child, index, depth + 1))
+    ? formatMathBlocks(node.content).map((child, index) => renderNode(child, index, depth + 1))
     : null;
   if (node.type === 'table') {
     return <div className="rich-text-table" key={key}><table><tbody>{children}</tbody></table></div>;
@@ -66,9 +78,12 @@ function renderNode(node, key, depth = 0) {
 
 export default function RichTextContent({ className = '', value }) {
   const doc = readRichText(value);
+  const plainText = [{ type: 'paragraph', content: [{ type: 'text', text: value }] }];
+  const blocks = formatMathBlocks(doc?.content ?? plainText);
   return (
     <div className={`rich-text-content ${className}`}>
-      {doc ? doc.content.map((node, index) => renderNode(node, index)) : value}
+      {doc ? blocks.map((node, index) => renderNode(node, index))
+        : blocks[0].content.map((node, index) => renderNode(node, index))}
     </div>
   );
 }

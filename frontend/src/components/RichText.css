@@ -143,6 +143,19 @@
   font-size: 1em;
 }
 
+.rich-text-math-display {
+  display: block;
+  max-width: 100%;
+  margin-block: 0.65em;
+  overflow-x: auto;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.rich-text-hint {
+  font-weight: 400;
+}
+
 .rich-text-rationale-image {
   margin: 0.85em 0;
 }
