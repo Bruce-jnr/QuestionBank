@@ -4,6 +4,7 @@ import DragDropAnswer from './DragDropAnswer';
 import { answerText, clientNeeds as clientNeedOptions, numericQuestionType, questionTypes as questionTypeOptions } from '../data/studyQuestions';
 import MatrixAnswer from './MatrixAnswer';
 import NumericAnswer from './NumericAnswer';
+import QuestionContent from './QuestionContent';
 import RichTextContent from './RichTextContent';
 import { studentSignInUrl } from '../utils/portals';
 import {
@@ -223,7 +224,7 @@ export default function GuestQuestionPreview() {
           {error && <p className="student-error" role="alert">{error}</p>}
         </form>
       ) : (
-        <div className="guest-question-card">
+        <QuestionContent as="div" className="guest-question-card">
           <div className="guest-question-progress">
             <span>Question {index + 1} of {questions.length}</span>
             <span>{questionTypeLabels[currentQuestion.questionType]}</span>
@@ -290,7 +291,7 @@ export default function GuestQuestionPreview() {
               </button>
             )}
           </div>
-        </div>
+        </QuestionContent>
       )}
     </section>
   );

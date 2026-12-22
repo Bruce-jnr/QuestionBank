@@ -1,13 +1,14 @@
-import LogoMark from '../components/LogoMark';
+import AuthLayout from '../components/AuthLayout';
 import StudentSignInForm from '../components/StudentSignInForm';
 import { publicUrl } from '../utils/portals';
 
 export default function StudentSignInPage() {
   return (
-    <main className="auth-page">
-      <a className="brand" href={publicUrl('/')}><LogoMark /><span>CBRUCENCLEX</span></a>
-      <div className="auth-card"><StudentSignInForm /></div>
-      <a href={publicUrl('/question-bank')}>Try the free Question Bank</a>
-    </main>
+    <AuthLayout
+      illustration={<img alt="" src="/images/student-studying.webp" width={1000} height={1250} />}
+      footer={<a href={publicUrl('/question-bank')}>Try the free Question Bank</a>}
+    >
+      <StudentSignInForm />
+    </AuthLayout>
   );
 }

@@ -4,6 +4,7 @@ import ButtonLoader from '../components/ButtonLoader';
 import DragDropAnswer from '../components/DragDropAnswer';
 import MatrixAnswer from '../components/MatrixAnswer';
 import NumericAnswer from '../components/NumericAnswer';
+import QuestionContent from '../components/QuestionContent';
 import RichTextContent from '../components/RichTextContent';
 import { useConfirmation } from '../components/confirmation';
 import { answerText, displayTopic, numericQuestionType } from '../data/studyQuestions';
@@ -231,7 +232,7 @@ export default function StudySessionPage() {
           </div>
         </section>
         <section className="session-category-results"><h2>Performance by Client Need</h2><div>{categoryResults.map((result) => <article key={result.clientNeed}><span>{displayTopic(result.clientNeed)}</span><strong>{result.percentage}%</strong><i><b style={{ width: `${result.percentage}%` }} /></i></article>)}</div></section>
-        <section className="session-review">
+        <QuestionContent className="session-review">
           <h2>Answer review</h2>
           {session.questions.map((question, index) => (
             <details key={question.id}>
@@ -259,7 +260,7 @@ export default function StudySessionPage() {
               </div>
             </details>
           ))}
-        </section>
+        </QuestionContent>
       </main>
     );
   }
@@ -318,7 +319,7 @@ export default function StudySessionPage() {
           </button>
         ))}
       </nav>
-      <section className="session-question-card">
+      <QuestionContent className="session-question-card">
         <button className={`flag-question ${flagged.has(currentQuestion.id) ? 'active' : ''}`} onClick={() => setFlagged((current) => { const next = new Set(current); if (next.has(currentQuestion.id)) next.delete(currentQuestion.id); else next.add(currentQuestion.id); return next; })} type="button">{flagged.has(currentQuestion.id) ? 'Flagged for review' : 'Flag for review'}</button>
         <span className="category-label">
           {numeric ? 'Numeric fill-in-the-blank' : multiple
@@ -410,7 +411,7 @@ export default function StudySessionPage() {
             </ButtonLoader>
           </button>
         </div>
-      </section>
+      </QuestionContent>
     </main>
   );
 }
