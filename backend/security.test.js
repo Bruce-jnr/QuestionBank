@@ -10,7 +10,7 @@ const prisma = {
   student: { findUnique: mock.fn() },
   loginSession: { findUnique: mock.fn(), create: mock.fn(), deleteMany: mock.fn(async () => ({ count: 0 })) },
   category: { findMany: mock.fn(), findFirst: mock.fn(), count: mock.fn() },
-  question: { findMany: mock.fn(), findFirst: mock.fn(), findUniqueOrThrow: mock.fn(), create: mock.fn(), update: mock.fn(), groupBy: mock.fn() },
+  question: { findMany: mock.fn(), findFirst: mock.fn(), findUnique: mock.fn(), findUniqueOrThrow: mock.fn(), create: mock.fn(), update: mock.fn(), count: mock.fn(), groupBy: mock.fn() },
   comment: { findMany: mock.fn(), update: mock.fn(), updateMany: mock.fn(), findUnique: mock.fn() },
   passwordResetOtp: { updateMany: mock.fn(), create: mock.fn(), findFirst: mock.fn() },
   $transaction: mock.fn(),
@@ -41,6 +41,7 @@ const Comment = require('./models/Comment');
 const { mountExpressRoutes } = require('./routes/express');
 const { login } = require('./controllers/authController');
 const { generateSecret, generateSync } = require('otplib');
+const { S3Client } = require('@aws-sdk/client-s3');
 
 function response() {
   return {
@@ -434,6 +435,98 @@ test('Express protects and paginates the audit log for admin changes', async (co
   const unsupported = await fetch(`${base}/api/comments/31/status`, { headers: { Cookie: adminCookie } });
   assert.equal(unsupported.status, 404);
   await unsupported.arrayBuffer();
+});
+
+test('the admin question list slices rows and loads question details separately', async (context) => {
+  const app = express();
+  mountExpressRoutes(app);
+  const server = app.listen(0, '127.0.0.1');
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/api/questions`;
+  const id = 'c0df0121-d159-4a16-b06c-298d5fac56a9';
+  const rows = [{ id, stem: 'Question stem', prompt: 'Question prompt' }];
+  prisma.loginSession.findUnique.mock.mockImplementation(async () => validSession(3, {
+    admin: { id: 1, session_version: 3 },
+  }));
+  prisma.question.groupBy.mock.mockImplementation(async () => [
+    { status: 'PUBLISHED', access_tier: 'FREE', _count: { _all: 8 } },
+    { status: 'DRAFT', access_tier: 'PREMIUM', _count: { _all: 3 } },
+  ]);
+  prisma.question.findMany.mock.mockImplementation(async () => rows);
+  prisma.question.count.mock.mockImplementation(async () => 11);
+  prisma.question.findUnique.mock.mockImplementation(async () => ({ ...rows[0], rationale: 'Key rationale' }));
+  prisma.$transaction.mock.mockImplementation(async (operations) => Promise.all(operations));
+  const initialListCalls = prisma.question.findMany.mock.callCount();
+  const initialDetailCalls = prisma.question.findUnique.mock.callCount();
+  const headers = { Cookie: adminCookie };
+
+  for (const path of ['?view=list', '/summary', `/${id}`]) {
+    assert.equal((await fetch(url + path)).status, 401);
+  }
+  const summary = await fetch(url + '/summary', { headers });
+  assert.deepEqual(await summary.json(), { total: 11, published: 8, premium: 3 });
+  assert.equal(prisma.question.findMany.mock.callCount(), initialListCalls);
+
+  const list = await fetch(url + '?page=2&view=list&status=PUBLISHED', { headers });
+  assert.deepEqual(await list.json(), {
+    questions: rows,
+    pagination: { page: 2, limit: 10, total: 11, totalPages: 2 },
+  });
+  const [query] = prisma.question.findMany.mock.calls.at(-1).arguments;
+  assert.equal(query.take, 10);
+  assert.equal(query.skip, 10);
+  assert.deepEqual(query.where, { status: 'PUBLISHED' });
+  assert.equal(query.select.rationale, undefined);
+  assert.equal(prisma.question.findUnique.mock.callCount(), initialDetailCalls);
+
+  const detail = await fetch(`${url}/${id}`, { headers });
+  assert.equal((await detail.json()).question.rationale, 'Key rationale');
+  assert.equal(prisma.question.findUnique.mock.callCount(), initialDetailCalls + 1);
+});
+
+test('blog image uploads use the configured S3 delivery URL', async (context) => {
+  const config = {
+    AWS_REGION: 'us-east-1',
+    AWS_MEDIA_BASE_URL: 'https://media.example.test',
+    AWS_S3_BUCKET_NAME: 'test-images',
+    AWS_S3_IMAGE_PREFIX: 'test-prefix',
+  };
+  for (const [key, value] of Object.entries(config)) {
+    const previous = process.env[key];
+    process.env[key] = value;
+    context.after(() => {
+      if (previous === undefined) delete process.env[key];
+      else process.env[key] = previous;
+    });
+  }
+  const send = context.mock.method(S3Client.prototype, 'send', async () => ({}));
+  const app = express();
+  mountExpressRoutes(app);
+  const server = app.listen(0, '127.0.0.1');
+  context.after(() => new Promise((resolve) => server.close(resolve)));
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  prisma.loginSession.findUnique.mock.mockImplementation(async () => validSession(3, {
+    admin: { id: 1, session_version: 3 },
+  }));
+  const image = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+  const body = new FormData();
+  body.append('file', new Blob([image], { type: 'image/gif' }), 'blog.gif');
+  const upload = await fetch(origin + '/api/upload', {
+    method: 'POST',
+    headers: { Cookie: adminCookie, Origin: origin },
+    body,
+  });
+  assert.equal(upload.status, 200);
+  const [command] = send.mock.calls[0].arguments;
+  assert.equal(command.input.Bucket, config.AWS_S3_BUCKET_NAME);
+  assert.equal(command.input.ContentType, 'image/gif');
+  assert.deepEqual(command.input.Body, image);
+  const { file } = await upload.json();
+  assert.equal(file.path, `${config.AWS_MEDIA_BASE_URL}/${command.input.Key}`);
+  assert.equal(file.originalName, 'blog.gif');
+  assert.match(file.path, /^https:\/\/media\.example\.test\/test-prefix\/[a-f0-9-]+\.gif$/);
 });
 
 test('admin email sign-in requires an unambiguous email and a fresh authenticator code', async (context) => {

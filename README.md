@@ -18,7 +18,7 @@ backend/                   Express API and services
 backend/prisma/schema.prisma
                            PostgreSQL data model
 backend/database/          Prisma runner and seed script
-backend/public/uploads/    Administrator-uploaded images
+backend/public/uploads/    Legacy local blog images
 zoom_s3_pipeline_setup.md  Planned video-processing pipeline
 ```
 
@@ -253,7 +253,7 @@ Each site calls its own same-origin `/api` URLs. The portal origins do not need 
 
 See [Nginx proxy headers](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_set_header) and the [Certbot user guide](https://eff-certbot.readthedocs.io/en/stable/using.html).
 
-Uploaded files in `backend/public/uploads/` are application data. Preserve and back up this directory across deployments.
+Blog covers and question images use the same S3 storage. See [image storage configuration](RAILWAY_DEPLOYMENT.md#image-storage). Preserve any legacy files in `backend/public/uploads/` while posts still reference them, or replace those covers in the admin editor.
 
 ## Video pipeline
 

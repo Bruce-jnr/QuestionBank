@@ -35,7 +35,9 @@ app.use(cors());
 
 mountExpressRoutes(app);
 
-app.use('/uploads', express.static(uploadsDir));
+app.use('/uploads', express.static(uploadsDir), (_req, res) => {
+  res.set('Cache-Control', 'no-store').sendStatus(404);
+});
 app.use(express.static(frontendDir));
 
 app.use('/api', (req, res) => {

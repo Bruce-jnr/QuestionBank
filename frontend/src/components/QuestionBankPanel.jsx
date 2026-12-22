@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import ButtonLoader from './ButtonLoader';
 import ActionIcon from './ActionIcon';
 import AdminRecordDetails from './AdminRecordDetails';
@@ -8,6 +8,7 @@ import {
   archiveQuestion,
   createQuestion,
   getAdminCategories,
+  getQuestion,
   getQuestions,
   importQuestions,
   uploadQuestionImage,
@@ -15,6 +16,7 @@ import {
 } from '../services/api';
 
 const RichTextEditor = lazy(() => import('./RichTextEditor'));
+const questionsPerPage = 10;
 
 const emptyQuestion = {
   externalId: '',
@@ -216,89 +218,116 @@ export default function QuestionBankPanel({ onManageTopics }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
+  const [loadingQuestion, setLoadingQuestion] = useState(null);
   const [form, setForm] = useState(emptyQuestion);
   const fileInput = useRef(null);
+  const mounted = useRef(false);
+  const listRequest = useRef(null);
+  const detailRequest = useRef(null);
+  const tableBusy = loading || loadingQuestion !== null || importing || saving;
 
-  async function loadQuestions(
+  const loadQuestions = useCallback(async (
     page = 1,
-    searchTerm = appliedSearch,
-    activeFilters = appliedFilters,
+    searchTerm = '',
+    activeFilters = emptyFilters,
     action = '',
-  ) {
+  ) => {
+    if (!mounted.current) return;
+    listRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setLoadingAction(action);
-    const params = new URLSearchParams({ page: String(page), limit: '20' });
+    setError('');
+    const params = new URLSearchParams({ page: String(page), limit: String(questionsPerPage), view: 'list' });
     if (searchTerm) params.set('search', searchTerm);
     Object.entries(activeFilters).forEach(([key, value]) => {
       if (value) params.set(key, value);
     });
     try {
-      const data = await getQuestions(params.toString());
-      setQuestions(data.questions || []);
-      setPagination(
-        data.pagination || {
-          page,
-          total: data.questions?.length || 0,
-          totalPages: 1,
-        },
-      );
+      let data = await getQuestions(params, signal);
+      if (data.pagination.page > data.pagination.totalPages) {
+        params.set('page', String(data.pagination.totalPages));
+        data = await getQuestions(params, signal);
+      }
+      if (signal.aborted) return;
+      setQuestions(data.questions);
+      setPagination(data.pagination);
+      setAppliedSearch(searchTerm);
+      setAppliedFilters(activeFilters);
     } catch (requestError) {
-      setError(requestError.message);
+      if (!signal.aborted) setError(requestError.message);
     } finally {
-      setLoading(false);
-      setLoadingAction('');
+      if (!signal.aborted) {
+        setLoading(false);
+        setLoadingAction('');
+      }
     }
-  }
+  }, []);
 
   useEffect(() => {
-    getAdminCategories('STUDY')
-      .then(({ categories }) => setClinicalTopics(categories.filter((category) => !category.client_need)))
-      .catch(() => setTopicLoadError('Clinical topics could not be loaded. Reload the Question Bank to try again.'));
-    getQuestions('page=1&limit=20')
-      .then((data) => {
-        setQuestions(data.questions || []);
-        setPagination(
-          data.pagination || {
-            page: 1,
-            total: data.questions?.length || 0,
-            totalPages: 1,
-          },
-        );
-      })
-      .catch((requestError) => setError(requestError.message))
-      .finally(() => setLoading(false));
-  }, []);
+    mounted.current = true;
+    let active = true;
+
+    async function start() {
+      await Promise.resolve();
+      if (!active) return;
+      loadQuestions();
+      try {
+        const { categories } = await getAdminCategories('STUDY');
+        if (active) setClinicalTopics(categories.filter((category) => !category.client_need));
+      } catch {
+        if (active) setTopicLoadError('Clinical topics could not be loaded. Reload the Question Bank to try again.');
+      }
+    }
+
+    start();
+    return () => {
+      mounted.current = false;
+      active = false;
+      listRequest.current?.abort();
+      detailRequest.current?.abort();
+    };
+  }, [loadQuestions]);
 
   function submitSearch(event) {
     event.preventDefault();
-    setError('');
-    const term = search.trim();
-    setAppliedSearch(term);
-    setAppliedFilters(filters);
-    loadQuestions(1, term, filters, 'search');
+    if (!tableBusy) loadQuestions(1, search.trim(), filters, 'search');
   }
 
   function clearFilters() {
-    setError('');
     setSearch('');
-    setAppliedSearch('');
     setFilters(emptyFilters);
-    setAppliedFilters(emptyFilters);
     loadQuestions(1, '', emptyFilters, 'search');
   }
 
-  function openEditor(question = null) {
-    setEditing(question);
-    setForm(
-      question
-        ? apiQuestion(question)
-        : {
-            ...emptyQuestion,
-            options: emptyQuestion.options.map((option) => ({ ...option })),
-          },
-    );
+  async function openEditor(questionId = null) {
     setError('');
     setNotice('');
+    if (!questionId) {
+      setEditing(null);
+      setForm({
+        ...emptyQuestion,
+        options: emptyQuestion.options.map((option) => ({ ...option })),
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    const { signal } = controller;
+    setLoadingQuestion(questionId);
+    try {
+      const { question } = await getQuestion(questionId, signal);
+      if (signal.aborted) return;
+      setEditing(question);
+      setForm(apiQuestion(question));
+    } catch (requestError) {
+      if (!signal.aborted) setError(requestError.message);
+    } finally {
+      if (!signal.aborted) setLoadingQuestion(null);
+    }
   }
 
   async function saveQuestion(event) {
@@ -327,7 +356,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
       setNotice(editing ? 'Question updated.' : 'Question created.');
       setEditing(null);
       setForm(emptyQuestion);
-      await loadQuestions(pagination.page);
+      await loadQuestions(pagination.page, appliedSearch, appliedFilters);
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -358,11 +387,9 @@ export default function QuestionBankPanel({ onManageTopics }) {
         ? `; ${result.skipped} duplicate${result.skipped === 1 ? '' : 's'} skipped`
         : '';
       setNotice(`${importedMessage}${skippedMessage}.`);
-      setAppliedSearch('');
       setSearch('');
       const nextFilters = { ...emptyFilters, topicId: importTopicId };
       setFilters(nextFilters);
-      setAppliedFilters(nextFilters);
       await loadQuestions(1, '', nextFilters);
     } catch (importError) {
       setError(importError.message || 'Unable to import questions.');
@@ -381,11 +408,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
       destructive: true,
       onConfirm: async () => {
         await archiveQuestion(question.id);
-        const targetPage =
-          questions.length === 1 && pagination.page > 1
-            ? pagination.page - 1
-            : pagination.page;
-        await loadQuestions(targetPage);
+        await loadQuestions(pagination.page, appliedSearch, appliedFilters);
       },
     });
   }
@@ -421,7 +444,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
           >
             CSV Template
           </button>
-          <button onClick={() => openEditor()} type="button">
+          <button disabled={tableBusy} onClick={() => openEditor()} type="button">
             Add Question
           </button>
         </div>
@@ -438,7 +461,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
           </select>
         </label>
         <input accept=".json,.csv,application/json,text/csv" hidden onChange={importFile} ref={fileInput} type="file" />
-        <button aria-busy={importing} className="secondary-button" disabled={importing} onClick={() => fileInput.current?.click()} type="button">
+        <button aria-busy={importing} className="secondary-button" disabled={tableBusy} onClick={() => fileInput.current?.click()} type="button">
           <ButtonLoader loading={importing} loadingText="Importing...">Upload JSON or CSV</ButtonLoader>
         </button>
       </div>
@@ -469,8 +492,8 @@ export default function QuestionBankPanel({ onManageTopics }) {
             </p>
           )}
           <div className="question-filter-actions">
-            <button aria-busy={loadingAction === 'search'} disabled={loading} type="submit"><ButtonLoader loading={loadingAction === 'search'} loadingText="Filtering...">Apply filters</ButtonLoader></button>
-            <button className="secondary-button" disabled={loading} onClick={clearFilters} type="button">Clear</button>
+            <button aria-busy={loadingAction === 'search'} disabled={tableBusy} type="submit"><ButtonLoader loading={loadingAction === 'search'} loadingText="Filtering...">Apply filters</ButtonLoader></button>
+            <button className="secondary-button" disabled={tableBusy} onClick={clearFilters} type="button">Clear</button>
           </div>
         </form>
         <div className="dashboard-table-wrap">
@@ -502,7 +525,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
                     aria-haspopup="dialog"
                     aria-label="Archive question"
                     className="delete-action"
-                    disabled={question.status === 'ARCHIVED'}
+                    disabled={tableBusy || question.status === 'ARCHIVED'}
                     onClick={(event) => confirmArchive(question, event.currentTarget)}
                     title="Archive question"
                     type="button"
@@ -530,9 +553,11 @@ export default function QuestionBankPanel({ onManageTopics }) {
                     <td>
                       <div className="dashboard-actions">
                         <button
+                          aria-busy={loadingQuestion === question.id}
                           aria-label="Edit question"
                           className="icon-button admin-record-action"
-                          onClick={() => openEditor(question)}
+                          disabled={tableBusy}
+                          onClick={() => openEditor(question.id)}
                           title="Edit question"
                           type="button"
                         >
@@ -556,7 +581,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
         <div className="dashboard-pagination question-pagination">
           <button
             aria-busy={loadingAction === 'previous'}
-            disabled={loading || pagination.page <= 1}
+            disabled={tableBusy || pagination.page <= 1}
             onClick={() =>
               loadQuestions(pagination.page - 1, appliedSearch, appliedFilters, 'previous')
             }
@@ -575,7 +600,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
           </span>
           <button
             aria-busy={loadingAction === 'next'}
-            disabled={loading || pagination.page >= pagination.totalPages}
+            disabled={tableBusy || pagination.page >= pagination.totalPages}
             onClick={() =>
               loadQuestions(pagination.page + 1, appliedSearch, appliedFilters, 'next')
             }

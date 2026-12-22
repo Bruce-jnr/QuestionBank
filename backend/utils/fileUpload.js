@@ -1,8 +1,3 @@
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-
-const UPLOAD_DIR = path.join(__dirname, '../public/uploads');
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_REQUEST_SIZE = MAX_FILE_SIZE + 256 * 1024;
 
@@ -41,10 +36,8 @@ function detectImageType(buffer) {
     return { extension: '.webp', mimeType: 'image/webp' };
   return null;
 }
-if (!fs.existsSync(UPLOAD_DIR)) {
-  fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-}
-function parseMultipartFormData(req, { persistFiles = true } = {}) {
+
+function parseMultipartFormData(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let receivedBytes = 0;
@@ -125,19 +118,12 @@ function parseMultipartFormData(req, { persistFiles = true } = {}) {
                 415,
               ));
             }
-            const uniqueName = `${crypto.randomBytes(16).toString('hex')}${detectedType.extension}`;
-            if (persistFiles) {
-              const filePath = path.join(UPLOAD_DIR, uniqueName);
-              fs.writeFileSync(filePath, cleanBody);
-            }
-
             files[fieldName] = {
-              filename: uniqueName,
+              extension: detectedType.extension,
               originalName: filename,
-              path: `/uploads/${uniqueName}`,
               size: cleanBody.length,
               mimetype: detectedType.mimeType,
-              buffer: persistFiles ? undefined : cleanBody,
+              buffer: cleanBody,
             };
           } else {
             const value = cleanBody.toString('utf8').trim();

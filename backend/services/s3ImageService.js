@@ -1,6 +1,5 @@
 const { PutObjectCommand, S3Client } = require('@aws-sdk/client-s3');
 const crypto = require('crypto');
-const path = require('path');
 
 class ImageConfigurationError extends Error {}
 
@@ -27,10 +26,9 @@ function configuration() {
   };
 }
 
-async function uploadQuestionImage(file) {
+async function storeImage(file) {
   const config = configuration();
-  const extension = path.extname(file.filename).toLowerCase();
-  const key = `${config.prefix}/${crypto.randomUUID()}${extension}`;
+  const key = `${config.prefix}/${crypto.randomUUID()}${file.extension}`;
   const client = new S3Client({ region: config.region });
 
   await client.send(
@@ -50,4 +48,4 @@ async function uploadQuestionImage(file) {
   };
 }
 
-module.exports = { uploadQuestionImage, ImageConfigurationError };
+module.exports = { storeImage, ImageConfigurationError };

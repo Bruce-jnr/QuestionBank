@@ -244,8 +244,16 @@ export function deleteStudent(studentId) {
   return request(`/api/students/${studentId}`, { method: 'DELETE' })
 }
 
-export function getQuestions(params = '') {
-  return request(`/api/questions${params ? `?${params}` : ''}`)
+export function getQuestions(params, signal) {
+  return request(`/api/questions?${params}`, { signal })
+}
+
+export function getQuestionSummary() {
+  return request('/api/questions/summary')
+}
+
+export function getQuestion(questionId, signal) {
+  return request(`/api/questions/${encodeURIComponent(questionId)}`, { signal })
 }
 
 export function createQuestion(payload) {

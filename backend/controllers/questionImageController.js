@@ -1,17 +1,15 @@
 const { logError } = require('../utils/logError');
 const { parseMultipartFormData, UploadError } = require('../utils/fileUpload');
-const { uploadQuestionImage, ImageConfigurationError } = require('../services/s3ImageService');
+const { storeImage, ImageConfigurationError } = require('../services/s3ImageService');
 
 async function uploadImage(req, res) {
   try {
-    const { files } = await parseMultipartFormData(req, {
-      persistFiles: false,
-    });
+    const { files } = await parseMultipartFormData(req);
     const file = files?.image || Object.values(files || {})[0];
     if (!file)
       return res.status(400).json({ error: 'No question image uploaded' });
 
-    const uploaded = await uploadQuestionImage(file);
+    const uploaded = await storeImage(file);
     return res.status(201).json({
       image: {
         ...uploaded,

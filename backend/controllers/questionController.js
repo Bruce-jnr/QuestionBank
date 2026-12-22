@@ -129,7 +129,7 @@ async function listQuestions(req, res) {
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const limit = Math.min(
     100,
-    Math.max(1, Number.parseInt(req.query.limit, 10) || 20),
+    Math.max(1, Number.parseInt(req.query.limit, 10) || 10),
   );
   const search =
     typeof req.query.search === 'string' ? req.query.search.trim() : '';
@@ -172,19 +172,34 @@ async function listQuestions(req, res) {
       : {}),
   };
 
+  const listView = req.query.view === 'list';
+  const topic = { select: { name: true } };
+  const fields = listView ? {
+    select: {
+      id: true,
+      stem: true,
+      prompt: true,
+      client_need: true,
+      question_type: true,
+      status: true,
+      access_tier: true,
+      topic,
+    },
+  } : { include: { topic } };
+
   try {
     const [questions, total] = await prisma.$transaction([
       prisma.question.findMany({
         where,
-        orderBy: { created_at: 'desc' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
-        include: { topic: { select: { name: true } } },
+        ...fields,
       }),
       prisma.question.count({ where }),
     ]);
     return res.json({
-      questions: questions.map(questionWithMedia),
+      questions: listView ? questions : questions.map(questionWithMedia),
       pagination: {
         page,
         limit,
@@ -195,6 +210,42 @@ async function listQuestions(req, res) {
   } catch (error) {
     logError('List questions error:', error, req);
     return res.status(500).json({ error: 'Unable to load questions' });
+  }
+}
+
+async function getQuestionSummary(req, res) {
+  try {
+    const groups = await prisma.question.groupBy({
+      by: ['status', 'access_tier'],
+      _count: { _all: true },
+    });
+    const summary = { total: 0, published: 0, premium: 0 };
+    for (const group of groups) {
+      const count = group._count._all;
+      summary.total += count;
+      if (group.status === 'PUBLISHED') summary.published += count;
+      if (group.access_tier === 'PREMIUM') summary.premium += count;
+    }
+    return res.json(summary);
+  } catch (error) {
+    logError('Question summary error:', error, req);
+    return res.status(500).json({ error: 'Unable to load question totals' });
+  }
+}
+
+async function getQuestion(req, res) {
+  const id = req.params.id;
+  if (!z.uuid().safeParse(id).success) {
+    return res.status(400).json({ error: 'Invalid question ID' });
+  }
+
+  try {
+    const question = await prisma.question.findUnique({ where: { id } });
+    if (!question) return res.status(404).json({ error: 'Question not found' });
+    return res.json({ question: questionWithMedia(question) });
+  } catch (error) {
+    logError('Get question error:', error, req);
+    return res.status(500).json({ error: 'Unable to load question' });
   }
 }
 
@@ -400,6 +451,8 @@ async function importQuestions(req, res) {
 module.exports = {
   archiveQuestion,
   createQuestion,
+  getQuestion,
+  getQuestionSummary,
   importQuestions,
   listQuestions,
   updateQuestion,

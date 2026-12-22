@@ -1,9 +1,11 @@
+import PostImage from './PostImage';
+
 export default function PostCards({ posts }) {
   return (
     <div className="card-grid">
       {posts.map((post) => (
         <article className="post-card" key={post.id}>
-          {post.featured_image && <img src={post.featured_image} alt="" />}
+          <PostImage src={post.featured_image} />
           <div className="post-card-body">
             <span className="category-label">
               {post.category || 'NCLEX Review'}

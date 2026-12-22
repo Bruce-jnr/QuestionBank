@@ -2,13 +2,13 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import LogoMark from '../components/LogoMark';
 import CategoryPanel from '../components/CategoryPanel';
 import FlashcardAdminPanel from '../components/FlashcardAdminPanel';
-import QuestionBankPanel from '../components/QuestionBankPanel';
 import StudyCurriculumPanel from '../components/StudyCurriculumPanel';
 import ButtonLoader from '../components/ButtonLoader';
 import ActionIcon from '../components/ActionIcon';
 import AdminAccountPanel from '../components/AdminAccountPanel';
 import AdminAuditPanel from '../components/AdminAuditPanel';
 import AdminRecordDetails from '../components/AdminRecordDetails';
+import PostImage from '../components/PostImage';
 import { useConfirmation } from '../components/confirmation';
 import {
   createPost,
@@ -16,7 +16,7 @@ import {
   deleteStudent,
   getAdminPosts,
   getAdminCategories,
-  getQuestions,
+  getQuestionSummary,
   getStudents,
   logoutAdmin,
   resetStudentPassword,
@@ -31,6 +31,7 @@ import useOffcanvas from '../utils/useOffcanvas';
 import { adminSignInUrl, publicUrl } from '../utils/portals';
 
 const RichTextEditor = lazy(() => import('../components/RichTextEditor'));
+const QuestionBankPanel = lazy(() => import('../components/QuestionBankPanel'));
 
 export default function DashboardPage() {
   const [posts, setPosts] = useState([]);
@@ -70,18 +71,16 @@ export default function DashboardPage() {
   useEffect(() => {
     verifySession()
       .then(() => Promise.all([
-        getAdminPosts(), getStudents(),
-        getQuestions('page=1&limit=1'), getQuestions('page=1&limit=1&status=PUBLISHED'),
-        getQuestions('page=1&limit=1&accessTier=PREMIUM'),
+        getAdminPosts(), getStudents(), getQuestionSummary(),
         getAdminCategories('BLOG'), getAdminCategories('STUDY'),
       ]))
-      .then(([postData, studentData, allQuestions, published, premium, blog, study]) => {
+      .then(([postData, studentData, questions, blog, study]) => {
         setPosts(postData.posts || []);
         setStudents(studentData.students || []);
         setAnalytics({
-          questions: allQuestions.pagination?.total ?? 0,
-          publishedQuestions: published.pagination?.total ?? 0,
-          premiumQuestions: premium.pagination?.total ?? 0,
+          questions: questions.total,
+          publishedQuestions: questions.published,
+          premiumQuestions: questions.premium,
           blogCategories: blog.categories?.length ?? 0,
           clinicalTopics: study.categories?.filter((topic) => !topic.client_need).length ?? 0,
         });
@@ -222,7 +221,9 @@ export default function DashboardPage() {
           ) : activePanel === 'study-topics' ? (
             <StudyCurriculumPanel />
           ) : activePanel === 'questions' ? (
-            <QuestionBankPanel onManageTopics={() => selectPanel('study-topics')} />
+            <Suspense fallback={<p className="empty-state" role="status">Loading Question Bank...</p>}>
+              <QuestionBankPanel onManageTopics={() => selectPanel('study-topics')} />
+            </Suspense>
           ) : activePanel === 'flashcards' ? (
             <FlashcardAdminPanel />
           ) : activePanel === 'account' ? (
@@ -528,7 +529,12 @@ function PostEditor({ onClose, onSaved, post }) {
             <legend>Featured image <span>Optional</span></legend>
             {form.featured_image && (
               <div className="post-image-preview-wrap">
-                <img className="post-image-preview" src={form.featured_image} alt="Post preview" />
+                <PostImage
+                  alt="Post preview"
+                  className="post-image-preview"
+                  fallback={<p className="form-note" role="status">Featured image unavailable. Upload a replacement.</p>}
+                  src={form.featured_image}
+                />
                 <button aria-label="Remove featured image" className="modal-icon-delete" disabled={uploading || saving} onClick={() => setField('featured_image', '')} title="Remove image" type="button"><ActionIcon name="delete" size={17} /></button>
               </div>
             )}
