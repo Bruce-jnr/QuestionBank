@@ -40,6 +40,7 @@ const emptyQuestion = {
 
 const emptyFilters = { status: '', accessTier: '', questionType: '', clientNeed: '', topicId: '' };
 const emptyNumericSettings = { unit: '', decimalPlaces: 0 };
+const multipleResponseTypes = ['MULTIPLE_RESPONSE', 'EXTENDED_MULTIPLE_RESPONSE'];
 
 function apiQuestion(question) {
   const result = {
@@ -340,6 +341,13 @@ export default function QuestionBankPanel({ onManageTopics }) {
     setSaving(true);
     setError('');
     try {
+      let correctAnswers = form.correctAnswers;
+      if (multipleResponseTypes.includes(form.questionType)) {
+        const optionIds = new Set(form.options.map((option) => option.id));
+        if (optionIds.size !== form.options.length) throw new Error('Give each option a unique ID.');
+        correctAnswers = [...optionIds].filter((id) => form.correctAnswers.includes(id));
+        if (!correctAnswers.length) throw new Error('Mark at least one answer option as correct.');
+      }
       if (form.questionType === 'MATRIX_GRID') {
         const unansweredRow = form.content.matrix.rows.find((row) =>
           !form.correctAnswers.some((answer) => answer.startsWith(`${row.id}:`)));
@@ -347,6 +355,7 @@ export default function QuestionBankPanel({ onManageTopics }) {
       }
       const payload = {
         ...form,
+        correctAnswers,
         topicId: form.topicId ? Number(form.topicId) : null,
         externalId: form.externalId || null,
         difficulty: Number(form.difficulty),
@@ -721,11 +730,32 @@ function MatrixQuestionEditor({ form, setForm }) {
   );
 }
 
+function CorrectAnswerIds({ answers, onChange }) {
+  const [text, setText] = useState(() => answers.join(', '));
+
+  return (
+    <label>
+      Correct answer IDs
+      <input
+        onChange={(event) => {
+          const value = event.target.value;
+          setText(value);
+          onChange(value.split(',').map((id) => id.trim()).filter(Boolean));
+        }}
+        placeholder="a or a, c"
+        required
+        value={text}
+      />
+    </label>
+  );
+}
+
 function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave, saving, setForm }) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageError, setImageError] = useState('');
   const setField = (field, value) => setForm((current) => ({ ...current, [field]: value }));
   const numeric = form.questionType === numericQuestionType;
+  const multipleResponse = multipleResponseTypes.includes(form.questionType);
   const numericSettings = form.content.numeric || emptyNumericSettings;
   function changeQuestionType(questionType) {
     const content = { ...form.content };
@@ -748,12 +778,47 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
   }
 
   function setOption(index, field, value) {
-    setField(
-      'options',
-      form.options.map((option, optionIndex) =>
+    setForm((current) => ({
+      ...current,
+      options: current.options.map((option, optionIndex) =>
         optionIndex === index ? { ...option, [field]: value } : option,
       ),
-    );
+      ...(multipleResponse && field === 'id' && {
+        correctAnswers: current.correctAnswers.map((id) =>
+          id === current.options[index].id ? value : id,
+        ),
+      }),
+    }));
+  }
+
+  function removeOption(index) {
+    setForm((current) => ({
+      ...current,
+      options: current.options.filter((_, optionIndex) => optionIndex !== index),
+      ...(multipleResponse && {
+        correctAnswers: current.correctAnswers.filter((id) => id !== current.options[index].id),
+      }),
+    }));
+  }
+
+  function addOption() {
+    const usedIds = new Set(form.options.map((option) => option.id));
+    let number = form.options.length;
+    let id;
+    do {
+      id = number < 26 ? String.fromCharCode(97 + number) : `option-${number + 1}`;
+      number += 1;
+    } while (usedIds.has(id));
+    setField('options', [...form.options, { id, text: '' }]);
+  }
+
+  function markCorrect(id, checked) {
+    setForm((current) => ({
+      ...current,
+      correctAnswers: checked
+        ? [...current.correctAnswers, id]
+        : current.correctAnswers.filter((answer) => answer !== id),
+    }));
   }
 
   async function handleQuestionImage(event) {
@@ -991,7 +1056,7 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
         ) : <fieldset className="question-options">
           <legend>Answer options</legend>
           {form.options.map((option, index) => (
-            <div key={index}>
+            <div className={multipleResponse ? 'question-option-with-key' : undefined} key={index}>
               <input
                 aria-label={`Option ${index + 1} ID`}
                 onChange={(event) => setOption(index, 'id', event.target.value)}
@@ -1017,18 +1082,22 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
                   value={option.group || ''}
                 />
               )}
+              {multipleResponse && (
+                <label className="question-option-correct">
+                  <input
+                    aria-label={`Mark option ${index + 1} correct`}
+                    checked={form.correctAnswers.includes(option.id)}
+                    onChange={(event) => markCorrect(option.id, event.target.checked)}
+                    type="checkbox"
+                  />
+                  Correct
+                </label>
+              )}
               <button
                 aria-label={`Remove option ${index + 1}`}
                 className="icon-button delete-action"
                 disabled={form.options.length <= 2}
-                onClick={() =>
-                  setField(
-                    'options',
-                    form.options.filter(
-                      (_, optionIndex) => optionIndex !== index,
-                    ),
-                  )
-                }
+                onClick={() => removeOption(index)}
                 type="button"
                 title="Remove option"
               >
@@ -1038,34 +1107,19 @@ function QuestionEditor({ clinicalTopics, editing, error, form, onClose, onSave,
           ))}
           <button
             className="modal-inline-button"
-            onClick={() =>
-              setField('options', [
-                ...form.options,
-                { id: String.fromCharCode(97 + form.options.length), text: '' },
-              ])
-            }
+            onClick={addOption}
             type="button"
           >
             Add option
           </button>
         </fieldset>}
-        {!numeric && form.questionType !== 'MATRIX_GRID' && <label>
-          Correct answer IDs
-          <input
-            required
-            value={form.correctAnswers.join(', ')}
-            onChange={(event) =>
-              setField(
-                'correctAnswers',
-                event.target.value
-                  .split(',')
-                  .map((value) => value.trim())
-                  .filter(Boolean),
-              )
-            }
-            placeholder="a or a, c"
+        {!numeric && !multipleResponse && form.questionType !== 'MATRIX_GRID' && (
+          <CorrectAnswerIds
+            answers={form.correctAnswers}
+            key={form.questionType}
+            onChange={(answers) => setField('correctAnswers', answers)}
           />
-        </label>}
+        )}
         <Suspense fallback={<p role="status">Loading rationale editor…</p>}>
           <RichTextEditor
             allowImages
