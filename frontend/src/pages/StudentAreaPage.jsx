@@ -37,13 +37,54 @@ function StudentNavIcon({ name }) {
   return <svg aria-hidden="true" className="student-nav-icon" fill="none" viewBox="0 0 24 24"><path d={paths[name]} /></svg>;
 }
 
+function redirectToStudentSignIn() {
+  const { pathname, search, hash } = window.location;
+  window.location.replace(studentSignInUrl(pathname + search + hash));
+}
+
 export default function StudentAreaPage() {
+  const [student, setStudent] = useState(null);
+  const [verificationError, setVerificationError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    verifyStudentSession(signal)
+      .then(({ student: account }) => {
+        if (signal.aborted) return;
+        if (!account) throw new Error('Unable to verify your student session.');
+        setStudent(account);
+      })
+      .catch((failure) => {
+        if (signal.aborted) return;
+        if ([401, 403].includes(failure.status)) redirectToStudentSignIn();
+        else setVerificationError('Unable to verify your student session. Please try again.');
+      });
+    return () => controller.abort();
+  }, []);
+
+  if (student) return <StudentDashboard student={student} />;
+
+  return (
+    <main className="auth-page">
+      {verificationError ? (
+        <>
+          <p className="empty-state" role="alert">{verificationError}</p>
+          <button className="primary-button" onClick={() => window.location.reload()} type="button">Try again</button>
+        </>
+      ) : (
+        <p className="empty-state" role="status">Checking your session…</p>
+      )}
+    </main>
+  );
+}
+
+function StudentDashboard({ student }) {
   const requestConfirmation = useConfirmation();
   const activeView =
     new URLSearchParams(window.location.search).get('view') || 'dashboard';
   const showingStudyGuides = activeView === 'study-guides';
   const showingFlashcards = activeView === 'flashcards';
-  const [student, setStudent] = useState(null);
   const [performance, setPerformance] = useState({
     questionsAnswered: 0,
     completedSessions: 0,
@@ -70,35 +111,27 @@ export default function StudentAreaPage() {
   const historyHeading = useRef(null);
 
   useEffect(() => {
-    const returnTo = window.location.pathname + window.location.search + window.location.hash;
-    const studyData = showingFlashcards || showingStudyGuides
-      ? []
-      : [getStudentPerformance(), getStudentHistory(), getStudyTopics(), getQuestionAvailability()];
-    Promise.all([verifyStudentSession(), ...studyData])
-      .then(
-        ([
-          sessionData,
-          performanceData,
-          historyData,
-          categoryData,
-          availabilityData,
-        ]) => {
-          setStudent(sessionData.student);
-          if (performanceData) {
-            setPerformance(performanceData.performance);
-            setHistory(historyData.sessions || []);
-            setStudyTopics(categoryData.categories || []);
-            setAvailability(availabilityData);
-          }
-        },
-      )
+    const section = window.location.hash.slice(1);
+    if (section) document.getElementById(section)?.scrollIntoView({ behavior: 'instant' });
+  }, []);
+
+  useEffect(() => {
+    if (showingFlashcards || showingStudyGuides) return;
+    let active = true;
+    Promise.all([getStudentPerformance(), getStudentHistory(), getStudyTopics(), getQuestionAvailability()])
+      .then(([performanceData, historyData, categoryData, availabilityData]) => {
+        if (!active) return;
+        setPerformance(performanceData.performance);
+        setHistory(historyData.sessions || []);
+        setStudyTopics(categoryData.categories || []);
+        setAvailability(availabilityData);
+      })
       .catch((failure) => {
-        if (![401, 403].includes(failure.status)) {
-          setError(failure.message);
-          return;
-        }
-        window.location.replace(studentSignInUrl(returnTo));
+        if (!active) return;
+        if ([401, 403].includes(failure.status)) redirectToStudentSignIn();
+        else setError(failure.message);
       });
+    return () => { active = false; };
   }, [showingFlashcards, showingStudyGuides]);
 
   useOffcanvas({

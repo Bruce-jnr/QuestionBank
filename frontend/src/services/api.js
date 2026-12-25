@@ -296,8 +296,8 @@ export function logoutStudent() {
   return request('/api/student/auth/logout', { method: 'POST' })
 }
 
-export function verifyStudentSession() {
-  return request('/api/student/auth/verify')
+export function verifyStudentSession(signal) {
+  return request('/api/student/auth/verify', { signal })
 }
 
 export function startExamSession(payload) {
